@@ -13,4 +13,5 @@ export type {
   StraddlePoint,
   StraddleSummary,
   StrikeChange,
+  Levels,
 } from '@oi-tracker/shared';

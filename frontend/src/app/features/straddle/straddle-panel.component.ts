@@ -1,5 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
-import type { StraddleResponse } from '@oi-tracker/shared';
+import type { Levels, StraddleResponse } from '@oi-tracker/shared';
 import type { EChartsCoreOption } from 'echarts/core';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { ThemeService } from '../../core/theme/theme.service';
@@ -29,6 +29,15 @@ import { PanelComponent } from '../../shared/ui/panel.component';
             }
           </div>
         </div>
+        @if (levels()?.expectedRange; as r) {
+          <div class="mt-3 rounded-md bg-sky-50 px-3 py-2 text-xs dark:bg-sky-950/50">
+            <span class="text-slate-500 dark:text-slate-400">Expected range by expiry</span>
+            <div class="mt-0.5 font-mono text-sm font-semibold text-sky-800 dark:text-sky-300">
+              {{ fmt(r.lower) }} – {{ fmt(r.upper) }}
+              <span class="font-normal text-slate-500 dark:text-slate-400">(ATM {{ levels()!.atmStrike }} ± {{ r.straddle.toFixed(2) }})</span>
+            </div>
+          </div>
+        }
         @if ((data()?.series?.length ?? 0) > 1) {
           <div echarts [options]="options()" class="mt-3 h-48 w-full"></div>
         }
@@ -43,6 +52,11 @@ import { PanelComponent } from '../../shared/ui/panel.component';
 })
 export class StraddlePanelComponent {
   readonly data = input<StraddleResponse | null>(null);
+  readonly levels = input<Levels | null>(null);
+
+  protected fmt(v: number): string {
+    return v.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  }
   private readonly theme = inject(ThemeService);
 
   /** A falling straddle is shown red (premium lost), rising green. */

@@ -5,6 +5,7 @@ export type {
   ExpiriesResponse,
   HealthResponse,
   LatestSnapshotResponse,
+  LevelsResponse,
   MomentumResponse,
   NotEnoughDataResponse,
   SnapshotListResponse,

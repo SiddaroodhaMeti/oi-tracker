@@ -5,6 +5,7 @@ import type { ComparisonBase, SnapshotRepository } from '../interfaces/index.ts'
 import { runCollector } from '../jobs/collector.job.ts';
 import { MySqlSnapshotRepository } from '../repositories/mysql-snapshot.repository.ts';
 import { latestChanges } from '../services/comparison.service.ts';
+import { computeLevels } from '../services/levels.service.ts';
 import { momentumSeries } from '../services/momentum.service.ts';
 import { NseClient } from '../services/nse-client.service.ts';
 import { fetchSnapshot } from '../services/option-chain.service.ts';
@@ -12,7 +13,7 @@ import { loadSession } from '../services/session.service.ts';
 import { straddleSeries, straddleSummary } from '../services/straddle.service.ts';
 import { createLogger, log } from '../utils/logger.ts';
 import { formatIstTime } from '../utils/time.ts';
-import { renderMomentum, renderStraddle } from './signals.renderer.ts';
+import { renderLevels, renderMomentum, renderStraddle } from './signals.renderer.ts';
 import { renderComparison } from './table.renderer.ts';
 
 const USAGE = `Usage: npm run <command> -- [options]
@@ -77,6 +78,11 @@ async function showChanges(repo: SnapshotRepository, expiry: string, base: Compa
       `Only one snapshot so far (${cfg.symbol} ${expiry}, NSE time ${t} IST). Changes appear once NSE publishes newer data.`,
     );
   }
+  // Levels need only the latest snapshot, so show them even before there is anything to compare.
+  const [latest] = await repo.latest(cfg.symbol, expiry, 1);
+  const levels = latest ? computeLevels(latest, cfg.strikesAround) : null;
+  if (levels) console.log(`
+${renderLevels(levels)}`);
 }
 
 async function main(): Promise<void> {

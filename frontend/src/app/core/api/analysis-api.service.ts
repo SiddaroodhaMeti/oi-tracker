@@ -5,6 +5,7 @@ import type {
   ComparisonBase,
   HealthResponse,
   LatestSnapshotResponse,
+  LevelsResponse,
   MomentumResponse,
   StraddleResponse,
 } from '@oi-tracker/shared';
@@ -31,6 +32,11 @@ export class AnalysisApiService {
   changes(base: ComparisonBase, strikes: number): Observable<ChangesResponse> {
     const params = new HttpParams().set('base', base).set('strikes', strikes);
     return this.http.get<ChangesResponse>('/api/analysis/changes', { params });
+  }
+
+  /** Support, resistance, expected range and PCR from the latest snapshot alone. */
+  levels(strikes: number): Observable<LevelsResponse> {
+    return this.http.get<LevelsResponse>('/api/analysis/levels', { params: { strikes } });
   }
 
   momentum(strikes: number): Observable<MomentumResponse> {

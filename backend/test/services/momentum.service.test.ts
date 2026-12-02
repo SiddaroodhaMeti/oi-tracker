@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Quote, Side } from '../../src/interfaces/index.ts';
-import { labelFor, maxOiStrike, momentumSeries, scoreInterval } from '../../src/services/momentum.service.ts';
+import { maxOiStrike } from '../../src/services/levels.service.ts';
+import { labelFor, momentumSeries, scoreInterval } from '../../src/services/momentum.service.ts';
 import { quote, snapshot } from '../helpers.ts';
 
 const STRIKES = [25450, 25500, 25550, 25600, 25650, 25700, 25750];

@@ -1,4 +1,4 @@
-import type { MomentumLabel, MomentumPoint, StraddleSummary } from '../interfaces/index.ts';
+import type { Levels, MomentumLabel, MomentumPoint, StraddleSummary } from '../interfaces/index.ts';
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code: number) => (s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -64,4 +64,17 @@ export function renderStraddle(s: StraddleSummary): string {
     fixed +
     dim('\n          Falling straddle = time decay / IV falling; rising = IV expanding or a strong move.')
   );
+}
+
+export function renderLevels(l: Levels): string {
+  const range = l.expectedRange
+    ? `${l.expectedRange.lower.toFixed(0)} – ${l.expectedRange.upper.toFixed(0)}` +
+      dim(` (ATM ${l.atmStrike} ± straddle ${l.expectedRange.straddle.toFixed(2)})`)
+    : dim('n/a (ATM premiums missing)');
+  return [
+    bold('Levels') +
+      `    Support ${green(String(l.support))} ${dim('(max put OI)')}   Resistance ${red(String(l.resistance))} ${dim('(max call OI)')}` +
+      (l.pcr !== null ? `   PCR ${l.pcr.toFixed(2)}` : ''),
+    `          Expected range by expiry: ${range}`,
+  ].join('\n');
 }

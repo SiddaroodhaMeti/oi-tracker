@@ -154,6 +154,23 @@ export interface StraddleSummary {
   fixedChangeFromOpen: number | null;
 }
 
+/** Key levels from one snapshot (no comparison needed). */
+export interface Levels {
+  time: string;
+  spot: number;
+  atmStrike: number;
+  /** Strike with the most put OI near ATM. */
+  support: number;
+  /** Strike with the most call OI near ATM. */
+  resistance: number;
+  /** ATM strike ± ATM straddle: the move priced in by expiry. Null if ATM premiums are missing. */
+  expectedRange: { lower: number; upper: number; straddle: number } | null;
+  /** Put OI / call OI over the strikes near ATM. */
+  pcr: number | null;
+  callOi: number;
+  putOi: number;
+}
+
 /* ---------- REST API responses (GET /api/...) ---------- */
 
 /** Error body for any non-2xx response. */
@@ -208,3 +225,6 @@ export interface StraddleResponse {
   summary: StraddleSummary | null;
   series: StraddlePoint[];
 }
+
+/** GET /api/analysis/levels */
+export type LevelsResponse = Levels & { symbol: string; expiry: string };

@@ -74,6 +74,15 @@ test('GET /analysis/momentum scores the session', async () => {
   assert.deepEqual(body.latest.components, { buildup: -1, oiFlow: -0.5, sessionFlow: -0.5, levels: 0, spot: -1 });
 });
 
+test('GET /analysis/levels works from the latest snapshot alone', async () => {
+  const { status, body } = await get('/analysis/levels');
+  assert.equal(status, 200);
+  assert.equal(body.symbol, 'NIFTY');
+  assert.equal(body.atmStrike, 25600);
+  assert.deepEqual(body.expectedRange, { lower: 25400, upper: 25800, straddle: 200 });
+  assert.equal(body.pcr, 0.75); // put OI 1200 / call OI 1600
+});
+
 test('GET /analysis/straddle summarises the ATM straddle', async () => {
   const { status, body } = await get('/analysis/straddle');
   assert.equal(status, 200);

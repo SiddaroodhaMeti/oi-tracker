@@ -1,10 +1,12 @@
 import { Component, computed, inject, input } from '@angular/core';
-import type { Comparison, LatestSnapshotResponse, MomentumPoint } from '@oi-tracker/shared';
+import type { Comparison, LatestSnapshotResponse, Levels } from '@oi-tracker/shared';
 import type { EChartsCoreOption } from 'echarts/core';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { ThemeService } from '../../core/theme/theme.service';
 import { compact } from '../../shared/format';
 import { PanelComponent } from '../../shared/ui/panel.component';
+
+const fmt = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 0 });
 
 interface StrikeRow {
   strike: number;
@@ -14,7 +16,10 @@ interface StrikeRow {
   peDOi: number | null;
 }
 
-/** Call and put OI per strike around ATM, with support, resistance and ATM marked. */
+/**
+ * Call and put OI per strike around ATM, with ATM, support and resistance marked and the
+ * expected range (ATM ± straddle) shaded. Levels come from the latest snapshot alone.
+ */
 @Component({
   selector: 'app-oi-by-strike',
   imports: [PanelComponent, NgxEchartsDirective],
@@ -31,7 +36,7 @@ interface StrikeRow {
 export class OiByStrikeComponent {
   readonly snapshot = input<LatestSnapshotResponse | null>(null);
   readonly comparison = input<Comparison | null>(null);
-  readonly momentum = input<MomentumPoint | null>(null);
+  readonly levels = input<Levels | null>(null);
   readonly strikesAround = input(10);
   private readonly theme = inject(ThemeService);
 
@@ -66,27 +71,59 @@ export class OiByStrikeComponent {
   });
 
   protected readonly subtitle = computed(() => {
-    const m = this.momentum();
+    const l = this.levels();
     const atm = this.atm();
     const parts = [atm !== null ? `ATM ${atm}` : null];
-    if (m) parts.push(`support ${m.support}`, `resistance ${m.resistance}`);
+    if (l) {
+      parts.push(`support ${l.support}`, `resistance ${l.resistance}`);
+      if (l.expectedRange) parts.push(`expected range ${fmt(l.expectedRange.lower)} – ${fmt(l.expectedRange.upper)}`);
+      if (l.pcr !== null) parts.push(`PCR ${l.pcr.toFixed(2)}`);
+    }
     return parts.filter(Boolean).join(' · ');
   });
+
+  /** Nearest shown strike to a price, so the range can be drawn on the category axis. */
+  private nearestShown(price: number): number | null {
+    const rows = this.rows();
+    if (!rows.length) return null;
+    return rows.reduce((best, r) => (Math.abs(r.strike - price) < Math.abs(best - price) ? r.strike : best), rows[0]!.strike);
+  }
 
   protected readonly options = computed<EChartsCoreOption>(() => {
     const c = this.theme.palette();
     const rows = this.rows();
-    const m = this.momentum();
+    const l = this.levels();
     const atm = this.atm();
-    const marker = (strike: number | null | undefined, name: string, color: string) =>
+    // Support/resistance labels sit at the top of their lines, ATM's in the middle,
+    // so they don't overlap when ATM is next to a wall.
+    const marker = (strike: number | null | undefined, name: string, color: string, position = 'end') =>
       strike === null || strike === undefined || !rows.some((r) => r.strike === strike)
         ? null
-        : { xAxis: String(strike), name, lineStyle: { color, type: 'dashed', width: 1.5 }, label: { formatter: name, color } };
+        : {
+            xAxis: String(strike),
+            name,
+            lineStyle: { color, type: 'dashed', width: 1.5 },
+            label: { formatter: name, color, position, backgroundColor: c.tooltipBg, padding: [2, 4], borderRadius: 3 },
+          };
     const lines = [
-      marker(atm, 'ATM', c.accent),
-      marker(m?.support, 'Support', c.put),
-      marker(m?.resistance, 'Resistance', c.call),
+      marker(atm, 'ATM', c.accent, 'middle'),
+      marker(l?.support, 'Support', c.put),
+      marker(l?.resistance, 'Resistance', c.call),
     ].filter((x) => x !== null);
+
+    // Shade the expected range; edges snap to the nearest shown strikes (clamped at the chart ends).
+    const range = l?.expectedRange;
+    const lo = range ? this.nearestShown(range.lower) : null;
+    const hi = range ? this.nearestShown(range.upper) : null;
+    const rangeArea =
+      range && lo !== null && hi !== null
+        ? {
+            silent: true,
+            itemStyle: { color: c.accent, opacity: 0.08 },
+            label: { show: true, position: 'insideTopLeft', color: c.muted, fontSize: 11, formatter: `Expected range ${fmt(range.lower)} – ${fmt(range.upper)}` },
+            data: [[{ xAxis: String(lo) }, { xAxis: String(hi) }]],
+          }
+        : undefined;
 
     return {
       animation: false,
@@ -125,6 +162,7 @@ export class OiByStrikeComponent {
           itemStyle: { color: c.call, borderRadius: [2, 2, 0, 0] },
           barGap: '10%',
           markLine: { symbol: 'none', silent: true, data: lines },
+          markArea: rangeArea,
         },
         {
           name: 'Put OI',

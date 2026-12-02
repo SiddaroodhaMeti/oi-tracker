@@ -48,13 +48,13 @@
             [base]="store.base()"
             (baseChange)="store.base.set($event)"
           />
-          <app-straddle-panel [data]="store.straddle()" />
+          <app-straddle-panel [data]="store.straddle()" [levels]="store.levels()" />
 
           <app-oi-by-strike
             class="lg:col-span-3"
             [snapshot]="store.latest()"
             [comparison]="store.changes()"
-            [momentum]="store.latestMomentum()"
+            [levels]="store.levels()"
             [strikesAround]="store.strikes()"
           />
         </div>

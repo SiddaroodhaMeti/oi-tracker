@@ -5,6 +5,7 @@ import type {
   ChangesResponse,
   ComparisonBase,
   LatestSnapshotResponse,
+  LevelsResponse,
   MomentumResponse,
   NotEnoughDataResponse,
   StraddleResponse,
@@ -21,6 +22,7 @@ interface DashboardData {
   latest: LatestSnapshotResponse | null;
   changes: ChangesResponse | null;
   changesNote: string | null;
+  levels: LevelsResponse | null;
   momentum: MomentumResponse | null;
   straddle: StraddleResponse | null;
 }
@@ -56,6 +58,7 @@ export class DashboardStore {
   readonly latest = signal<LatestSnapshotResponse | null>(null);
   readonly changes = signal<ChangesResponse | null>(null);
   readonly changesNote = signal<string | null>(null);
+  readonly levels = signal<LevelsResponse | null>(null);
   readonly momentum = signal<MomentumResponse | null>(null);
   readonly straddle = signal<StraddleResponse | null>(null);
 
@@ -92,6 +95,7 @@ export class DashboardStore {
         this.latest.set(data.latest);
         this.changes.set(data.changes);
         this.changesNote.set(data.changesNote);
+        this.levels.set(data.levels);
         this.momentum.set(data.momentum);
         this.straddle.set(data.straddle);
         this.lastUpdated.set(new Date());
@@ -117,6 +121,7 @@ export class DashboardStore {
     return forkJoin({
       latest: orNull(this.api.latestSnapshot()),
       changes,
+      levels: orNull(this.api.levels(strikes)),
       momentum: orNull(this.api.momentum(strikes)),
       straddle: orNull(this.api.straddle()),
     }).pipe(
@@ -124,6 +129,7 @@ export class DashboardStore {
         latest: r.latest,
         changes: r.changes.changes,
         changesNote: r.changes.note,
+        levels: r.levels,
         momentum: r.momentum,
         straddle: r.straddle,
       })),

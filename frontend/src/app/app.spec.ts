@@ -28,9 +28,9 @@ describe('App', () => {
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 10)); // first refresh runs on a 0 ms timer
 
-    // The first refresh fires four requests; fail one as if the API were down.
+    // The first refresh fires five requests; fail one as if the API were down.
     const requests = http.match(() => true);
-    expect(requests.length).toBe(4);
+    expect(requests.length).toBe(5);
     const req = requests[0]!;
     req.error(new ProgressEvent('error'), { status: 0 });
     await fixture.whenStable();

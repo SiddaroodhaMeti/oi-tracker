@@ -9,6 +9,7 @@ import type {
   Snapshot,
 } from '../interfaces/index.ts';
 import { atmStrike, compareSnapshots } from './comparison.service.ts';
+import { maxOiStrike } from './levels.service.ts';
 
 export interface MomentumOptions {
   strikesAround: number;
@@ -61,23 +62,6 @@ function flowComponent(c: Comparison, n: number): number {
     sum.PE += s.PE?.dOi ?? 0;
   }
   return flowRatio(sum.PE, sum.CE);
-}
-
-/** Strike with the highest OI on one side, within `n` strikes of ATM. */
-export function maxOiStrike(s: Snapshot, side: Side, n: number): number {
-  const strikes = [...new Set(s.quotes.map((q) => q.strike))].sort((a, b) => a - b);
-  const atm = atmStrike(strikes, s.underlying);
-  const i = strikes.indexOf(atm);
-  const window = new Set(strikes.slice(Math.max(0, i - n), i + n + 1));
-  let best = atm;
-  let bestOi = -1;
-  for (const q of s.quotes) {
-    if (q.side === side && window.has(q.strike) && q.oi > bestOi) {
-      best = q.strike;
-      bestOi = q.oi;
-    }
-  }
-  return best;
 }
 
 /** Typical gap between strikes near ATM (e.g. 50 for NIFTY). */
