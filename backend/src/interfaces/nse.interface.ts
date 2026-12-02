@@ -49,3 +49,13 @@ export interface RawContractInfo {
 export interface RawMarketStatus {
   marketState: Array<{ market?: string; marketStatus?: string; tradeDate?: string }>;
 }
+
+/** GET /api/chart-databyindex-dynamic?index=NIFTY%2050&type=index
+ *  grapthData rows are [time, price, flag]: time is IST wall-clock written as if it were UTC (epoch ms),
+ *  flag "PO" = pre-open, "NM" = normal market. closePrice is the previous session's close. */
+export interface RawIndexChart {
+  closePrice: number;
+  grapthData: Array<[number, number, string]>;
+  identifier: string | null;
+  name: string | null;
+}

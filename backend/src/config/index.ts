@@ -28,6 +28,8 @@ export interface Config {
   fetchOffsetSeconds: number;
   /** Strikes on each side of ATM shown in reports. */
   strikesAround: number;
+  /** How many of the nearest expiries to collect (e.g. 3 = this week and the next two). */
+  expiriesToTrack: number;
   mysql: MySqlConfig;
   /** Local API: bound to localhost only, never exposed to the network. */
   apiHost: string;
@@ -54,6 +56,7 @@ export const defaultConfig: Config = {
   intervalMinutes: Number(env.OI_INTERVAL_MINUTES ?? 3),
   fetchOffsetSeconds: 15,
   strikesAround: 10,
+  expiriesToTrack: Number(env.OI_EXPIRIES ?? 3),
   mysql: mysqlConfig(),
   apiHost: '127.0.0.1',
   apiPort: Number(env.OI_API_PORT ?? 4000),

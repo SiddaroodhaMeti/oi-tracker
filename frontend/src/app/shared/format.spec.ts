@@ -1,4 +1,5 @@
-import { compact, istTime, signed, toneClass } from './format';
+import { pickExpiry } from '../core/state/dashboard.store';
+import { compact, expiryDateKey, istTime, price, signed, toneClass } from './format';
 
 describe('format', () => {
   it('compact uses K, lakh and crore', () => {
@@ -27,5 +28,27 @@ describe('format', () => {
     expect(toneClass(2)).toContain('emerald');
     expect(toneClass(-2)).toContain('rose');
     expect(toneClass(0)).toContain('slate');
+  });
+});
+
+
+describe('expiries', () => {
+  it('expiryDateKey sorts NSE dates', () => {
+    expect(expiryDateKey('08-Dec-2026')).toBe(20261208);
+    expect(expiryDateKey('05-Jan-2027')).toBeGreaterThan(expiryDateKey('29-Dec-2026'));
+  });
+
+  it('pickExpiry keeps the selection, else takes the nearest that has not passed', () => {
+    const list = ['01-Dec-2026', '08-Dec-2026', '15-Dec-2026'];
+    expect(pickExpiry(list, '15-Dec-2026', 20261202)).toBe('15-Dec-2026');
+    expect(pickExpiry(list, null, 20261202)).toBe('08-Dec-2026');
+    expect(pickExpiry(list, 'gone', 20261208)).toBe('08-Dec-2026'); // expiry day still counts
+    expect(pickExpiry(list, null, 20261220)).toBe('15-Dec-2026'); // all passed: latest
+    expect(pickExpiry([], null)).toBeNull();
+  });
+
+  it('price groups digits the Indian way', () => {
+    expect(price(2567045.6)).toBe('25,67,046');
+    expect(price(25670)).toBe('25,670');
   });
 });

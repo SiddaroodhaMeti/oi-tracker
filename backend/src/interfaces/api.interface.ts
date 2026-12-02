@@ -2,6 +2,7 @@
 export type {
   ApiError,
   ChangesResponse,
+  ChartResponse,
   ExpiriesResponse,
   HealthResponse,
   LatestSnapshotResponse,

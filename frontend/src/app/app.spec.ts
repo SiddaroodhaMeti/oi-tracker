@@ -28,10 +28,8 @@ describe('App', () => {
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 10)); // first refresh runs on a 0 ms timer
 
-    // The first refresh fires five requests; fail one as if the API were down.
-    const requests = http.match(() => true);
-    expect(requests.length).toBe(5);
-    const req = requests[0]!;
+    // The first refresh asks for the chart and the list of expiries; fail the expiries as if the API were down.
+    const req = http.expectOne('/api/snapshots/expiries');
     req.error(new ProgressEvent('error'), { status: 0 });
     await fixture.whenStable();
     fixture.detectChanges();

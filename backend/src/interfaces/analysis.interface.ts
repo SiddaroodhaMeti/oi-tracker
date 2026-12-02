@@ -1,6 +1,7 @@
 /** Analysis types live in the shared package, used by backend and frontend. */
 export type {
   Bias,
+  Candle,
   Buildup,
   Comparison,
   ComparisonBase,
@@ -14,4 +15,5 @@ export type {
   StraddleSummary,
   StrikeChange,
   Levels,
+  PriceRange,
 } from '@oi-tracker/shared';

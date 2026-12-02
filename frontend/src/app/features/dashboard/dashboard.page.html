@@ -1,7 +1,8 @@
 <div class="mx-auto max-w-[1400px] space-y-4 px-4 py-4 sm:px-6">
   <app-status-bar
     [symbol]="store.latest()?.symbol ?? null"
-    [expiry]="store.latest()?.expiry ?? null"
+    [expiry]="store.expiry()"
+    [expiries]="store.expiries()"
     [spot]="store.spot()"
     [spotChange]="store.spotChange()"
     [nseTime]="store.latest()?.nseTime ?? null"
@@ -10,6 +11,7 @@
     [error]="store.error()"
     [refreshSeconds]="refreshSeconds"
     [theme]="theme.theme()"
+    (expiryChange)="store.selectedExpiry.set($event)"
     (refresh)="store.refresh()"
     (toggleTheme)="theme.toggle()"
   />
@@ -38,6 +40,16 @@
     @default {
       @if (store.latest()) {
         <div class="grid gap-4 lg:grid-cols-3">
+          <app-nifty-chart
+            class="lg:col-span-2"
+            [chart]="store.chart()"
+            [levels]="store.levels()"
+            [interval]="store.chartInterval()"
+            [error]="store.chartError()"
+            (intervalChange)="store.chartInterval.set($event)"
+          />
+          <app-levels-panel [levels]="store.levels()" />
+
           <app-momentum-card [point]="store.latestMomentum()" />
           <app-momentum-chart class="lg:col-span-2" [series]="store.momentum()?.series ?? []" />
 

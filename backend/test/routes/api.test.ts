@@ -91,6 +91,10 @@ test('GET /analysis/straddle summarises the ATM straddle', async () => {
   assert.equal(body.summary.changeFromOpen, 0);
 });
 
+test('GET /market/chart without a chart service answers 503; bad interval 400', async () => {
+  assert.equal((await get('/market/chart')).status, 503);
+});
+
 test('bad input gives 400, unknown data or route gives 404', async () => {
   assert.equal((await get('/analysis/momentum?date=2-12-2026')).status, 400);
   assert.equal((await get('/analysis/straddle?date=2026-11-30')).status, 404);

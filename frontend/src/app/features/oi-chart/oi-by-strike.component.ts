@@ -75,8 +75,9 @@ export class OiByStrikeComponent {
     const atm = this.atm();
     const parts = [atm !== null ? `ATM ${atm}` : null];
     if (l) {
-      parts.push(`support ${l.support}`, `resistance ${l.resistance}`);
-      if (l.expectedRange) parts.push(`expected range ${fmt(l.expectedRange.lower)} – ${fmt(l.expectedRange.upper)}`);
+      parts.push(`support ${l.immediateSupport}`, `resistance ${l.immediateResistance}`);
+      const today = l.ranges.find((r) => r.key === 'session');
+      if (today) parts.push(`${today.label.toLowerCase()} ${fmt(today.lower)} – ${fmt(today.upper)}`);
       if (l.pcr !== null) parts.push(`PCR ${l.pcr.toFixed(2)}`);
     }
     return parts.filter(Boolean).join(' · ');
@@ -107,12 +108,14 @@ export class OiByStrikeComponent {
           };
     const lines = [
       marker(atm, 'ATM', c.accent, 'middle'),
-      marker(l?.support, 'Support', c.put),
-      marker(l?.resistance, 'Resistance', c.call),
+      marker(l?.immediateSupport, 'Support', c.put),
+      marker(l?.immediateResistance, 'Resistance', c.call),
+      l && l.support !== l.immediateSupport ? marker(l.support, 'Wider support', c.put) : null,
+      l && l.resistance !== l.immediateResistance ? marker(l.resistance, 'Wider resistance', c.call) : null,
     ].filter((x) => x !== null);
 
-    // Shade the expected range; edges snap to the nearest shown strikes (clamped at the chart ends).
-    const range = l?.expectedRange;
+    // Shade today's expected range; edges snap to the nearest shown strikes (clamped at the chart ends).
+    const range = l?.ranges.find((r) => r.key === 'session') ?? null;
     const lo = range ? this.nearestShown(range.lower) : null;
     const hi = range ? this.nearestShown(range.upper) : null;
     const rangeArea =
@@ -120,7 +123,7 @@ export class OiByStrikeComponent {
         ? {
             silent: true,
             itemStyle: { color: c.accent, opacity: 0.08 },
-            label: { show: true, position: 'insideTopLeft', color: c.muted, fontSize: 11, formatter: `Expected range ${fmt(range.lower)} – ${fmt(range.upper)}` },
+            label: { show: true, position: 'insideTopLeft', color: c.muted, fontSize: 11, formatter: `${range.label} range ${fmt(range.lower)} – ${fmt(range.upper)}` },
             data: [[{ xAxis: String(lo) }, { xAxis: String(hi) }]],
           }
         : undefined;

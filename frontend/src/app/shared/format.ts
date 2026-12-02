@@ -30,6 +30,27 @@ export function istTime(iso: string | null | undefined, withSeconds = false): st
   return new Date(t + IST_OFFSET_MS).toISOString().slice(11, withSeconds ? 19 : 16);
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "08-Dec-2026" → 20261208, for sorting and comparing NSE expiry dates. */
+export function expiryDateKey(expiry: string): number {
+  const [d, mon, y] = expiry.split('-');
+  const m = MONTHS.indexOf(mon ?? '') + 1;
+  return Number(y) * 10000 + m * 100 + Number(d);
+}
+
+/** Today's date in IST as yyyymmdd. */
+export function istDateKey(date: Date): number {
+  const s = new Date(date.getTime() + IST_OFFSET_MS).toISOString();
+  return Number(s.slice(0, 4)) * 10000 + Number(s.slice(5, 7)) * 100 + Number(s.slice(8, 10));
+}
+
+/** Indian digit grouping without decimals: 25670.4 → "25,670". */
+export function price(n: number | null | undefined): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return '–';
+  return n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+
 /** -1 | 0 | +1 from a number, for colouring. */
 export function sign(n: number | null | undefined): -1 | 0 | 1 {
   if (!n) return 0;

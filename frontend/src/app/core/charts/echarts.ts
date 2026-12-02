@@ -2,7 +2,7 @@
  * A trimmed ECharts build with only what the dashboard uses, so the bundle stays small.
  * Passed to ngx-echarts in app.config.ts.
  */
-import { BarChart, LineChart } from 'echarts/charts';
+import { BarChart, CandlestickChart, LineChart } from 'echarts/charts';
 import {
   GridComponent,
   LegendComponent,
@@ -15,6 +15,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 
 echarts.use([
   BarChart,
+  CandlestickChart,
   LineChart,
   GridComponent,
   LegendComponent,

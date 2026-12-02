@@ -17,7 +17,7 @@ It runs entirely on your own machine. Nothing is deployed, and the API listens o
                                                                                └────────────────┘
 ```
 
-- The **collector** fetches the nearest weekly expiry's full option chain on a fixed grid (09:15, 09:18, … for a 3-minute interval), detects exchange holidays, and stores each new snapshot once. Snapshots are keyed on NSE's own data time, so repeated fetches of unchanged data are ignored.
+- The **collector** fetches the full option chain of the **3 nearest weekly expiries** (`OI_EXPIRIES`) on a fixed grid (09:15, 09:18, … for a 3-minute interval), detects exchange holidays, and stores each new snapshot once. Snapshots are keyed on NSE's own data time, so repeated fetches of unchanged data are ignored.
 - **Analysis** compares any two snapshots: ΔOI, ΔVolume (volume is cumulative, so the change per interval is derived), ΔPremium, per-minute rates, and the buildup type with its implied bias for spot.
 - The **API** and the **CLI** read the same database. The collector and the API are separate processes, so either can restart without affecting the other.
 
@@ -86,7 +86,7 @@ npm run report -- --expiry 15-Dec-2026
 | `--from-open` | `report`: compare with the session's first snapshot | off |
 | `--ignore-hours` | `collect`: fetch outside market hours (testing) | off |
 
-Settings live in `backend/.env`: `MYSQL_*` connection details, plus optional `OI_SYMBOL`, `OI_INTERVAL_MINUTES`, `OI_API_PORT`, `NSE_BASE_URL`.
+Settings live in `backend/.env`: `MYSQL_*` connection details, plus optional `OI_SYMBOL`, `OI_INTERVAL_MINUTES`, `OI_EXPIRIES`, `OI_API_PORT`, `NSE_BASE_URL`.
 
 ### Sample report
 
@@ -111,6 +111,9 @@ Straddle  ATM 25700: 391.50 (CE 181.85 + PE 209.65, IV 14.9%)  vs prev +4.00  si
 
 An Angular app in `frontend/` that reads the local API and refreshes every 60 seconds. Run `npm run api` and `npm run web`, then open http://localhost:4200.
 
+- **NIFTY 50**: session candlesticks (1/3/5/15 min) with previous close, immediate and wider support/resistance, and the next-hour and rest-of-day ranges shaded on the price.
+- **Levels & ranges**: immediate support/resistance (within 3 strikes of spot), wider walls, and the next-hour / rest-of-day / to-expiry ranges.
+- **Expiry selector**: switch between the collected expiries.
 - **Momentum**: the current score with its label, a −100…+100 gauge, its five parts, and support/resistance.
 - **Momentum through the day**: the score (with the ±25/±60 levels) and spot on one chart.
 - **OI & volume changes**: the calls | strike | puts table, comparing with the previous snapshot or the session's first.
@@ -146,6 +149,8 @@ All endpoints are `GET`, under `http://127.0.0.1:4000/api`. `symbol` defaults to
 | `/snapshots/latest?symbol=&expiry=` | Latest snapshot with all quotes |
 | `/analysis/changes?symbol=&expiry=&base=previous\|open&strikes=10` | Per-strike ΔOI, ΔVolume, ΔPremium, rates, buildup and bias |
 | `/analysis/momentum?symbol=&expiry=&date=YYYY-MM-DD&strikes=10` | Momentum score for every interval of the day, with its five parts, support and resistance |
+| `/analysis/levels?symbol=&expiry=&strikes=10` | From the latest snapshot alone: immediate and wider support/resistance, next-hour / rest-of-day / to-expiry ranges, ATM IV and PCR |
+| `/market/chart?interval=1\|3\|5\|15` | NIFTY 50 candles for the latest session (fetched from NSE on demand, cached 1 min in market hours) |
 | `/analysis/straddle?symbol=&expiry=&date=YYYY-MM-DD` | ATM straddle for every snapshot of the day, plus changes since the previous snapshot and the open |
 
 Errors are JSON `{ "error": "…" }`: 400 for bad parameters, 404 for no data, 409 when only one snapshot exists so there is nothing to compare yet.
@@ -178,6 +183,15 @@ Each interval gets a score from **−100 (strongly bearish) to +100 (strongly bu
 - Labels: ±25 bullish/bearish, ±60 strong. **Mixed** when the parts point in opposite directions (agreement below 30%).
 - **Low confidence** when spot moves against what OI suggests.
 - The weights are a starting point, kept in `backend/src/config/index.ts`. The plan is to tune them once enough data is collected (see Roadmap).
+
+## Levels and ranges
+
+Computed from the latest snapshot alone, so they are available before the open:
+
+- **Support / resistance**: the strike **at or below spot** with the most put OI, and **at or above spot** with the most call OI. *Immediate* levels look within 3 strikes of spot; *wider* levels within ATM ± 10.
+- **Ranges** (about 68% of the time price stays inside):
+  - *Next hour* and *rest of today*: a 1-σ move from ATM IV scaled to the time left, `spot × IV × √(minutes ÷ (252 × 375))`. Outside market hours: the first hour and the whole next session.
+  - *To expiry*: ATM strike ± ATM straddle.
 
 ## ATM straddle
 

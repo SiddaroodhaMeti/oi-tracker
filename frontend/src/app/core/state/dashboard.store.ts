@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import type {
   ChangesResponse,
+  ChartResponse,
   ComparisonBase,
   LatestSnapshotResponse,
   LevelsResponse,
@@ -11,20 +12,27 @@ import type {
   StraddleResponse,
 } from '@oi-tracker/shared';
 import { Observable, Subject, catchError, combineLatest, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
+import { expiryDateKey, istDateKey } from '../../shared/format';
 import { AnalysisApiService } from '../api/analysis-api.service';
 
 /** How often the dashboard re-reads the local API. New NSE data arrives every few minutes. */
 export const REFRESH_MS = 60_000;
 
+export const CHART_INTERVALS = [1, 3, 5, 15] as const;
+
 export type LoadStatus = 'loading' | 'ready' | 'empty' | 'error';
 
 interface DashboardData {
+  expiries: string[];
+  expiry: string | null;
   latest: LatestSnapshotResponse | null;
   changes: ChangesResponse | null;
   changesNote: string | null;
   levels: LevelsResponse | null;
   momentum: MomentumResponse | null;
   straddle: StraddleResponse | null;
+  chart: ChartResponse | null;
+  chartError: string | null;
 }
 
 /** One request; a 404/409 (no data yet) becomes `null` instead of failing the whole refresh. */
@@ -37,45 +45,62 @@ function orNull<T>(source: Observable<T>): Observable<T | null> {
   );
 }
 
+/** The selected expiry if it still has data, else the nearest one that hasn't passed, else the latest. */
+export function pickExpiry(expiries: string[], selected: string | null, today = istDateKey(new Date())): string | null {
+  if (selected && expiries.includes(selected)) return selected;
+  return expiries.find((e) => expiryDateKey(e) >= today) ?? expiries.at(-1) ?? null;
+}
+
 /**
  * All dashboard data, refreshed on a timer, when the user presses refresh, and
- * when the comparison settings change. Exposed as signals for the components.
+ * when a setting changes (expiry, comparison base, chart interval). Exposed as signals.
  */
 @Injectable({ providedIn: 'root' })
 export class DashboardStore {
   private readonly api = inject(AnalysisApiService);
   private readonly manualRefresh = new Subject<void>();
 
-  /** User settings. */
+  /** User settings. `selectedExpiry` null = automatic (nearest). */
+  readonly selectedExpiry = signal<string | null>(null);
   readonly base = signal<ComparisonBase>('previous');
   readonly strikes = signal(10);
+  readonly chartInterval = signal<number>(3);
 
   /** Loaded state. */
   readonly status = signal<LoadStatus>('loading');
   readonly error = signal<string | null>(null);
   readonly refreshing = signal(false);
   readonly lastUpdated = signal<Date | null>(null);
+  readonly expiries = signal<string[]>([]);
+  readonly expiry = signal<string | null>(null);
   readonly latest = signal<LatestSnapshotResponse | null>(null);
   readonly changes = signal<ChangesResponse | null>(null);
   readonly changesNote = signal<string | null>(null);
   readonly levels = signal<LevelsResponse | null>(null);
   readonly momentum = signal<MomentumResponse | null>(null);
   readonly straddle = signal<StraddleResponse | null>(null);
+  readonly chart = signal<ChartResponse | null>(null);
+  readonly chartError = signal<string | null>(null);
 
   /** Derived values. */
-  readonly spot = computed(() => this.latest()?.underlying ?? null);
-  readonly spotChange = computed(() => this.changes()?.dUnderlying ?? null);
+  readonly spot = computed(() => this.chart()?.last ?? this.latest()?.underlying ?? null);
+  readonly spotChange = computed(() => this.chart()?.change ?? null);
   readonly latestMomentum = computed(() => this.momentum()?.latest ?? null);
 
   constructor() {
-    combineLatest([toObservable(this.base), toObservable(this.strikes)])
+    combineLatest([
+      toObservable(this.selectedExpiry),
+      toObservable(this.base),
+      toObservable(this.strikes),
+      toObservable(this.chartInterval),
+    ])
       .pipe(
-        switchMap(([base, strikes]) =>
+        switchMap(([selected, base, strikes, interval]) =>
           merge(timer(0, REFRESH_MS), this.manualRefresh).pipe(
             // switchMap cancels a slow request if the next refresh starts first.
             switchMap(() => {
               this.refreshing.set(true);
-              return this.load(base, strikes).pipe(
+              return this.load(selected, base, strikes, interval).pipe(
                 map((data) => ({ data, error: null as string | null })),
                 catchError((err: unknown) => of({ data: null, error: describeError(err) })),
               );
@@ -92,12 +117,16 @@ export class DashboardStore {
           return;
         }
         this.error.set(null);
+        this.expiries.set(data.expiries);
+        this.expiry.set(data.expiry);
         this.latest.set(data.latest);
         this.changes.set(data.changes);
         this.changesNote.set(data.changesNote);
         this.levels.set(data.levels);
         this.momentum.set(data.momentum);
         this.straddle.set(data.straddle);
+        this.chart.set(data.chart);
+        this.chartError.set(data.chartError);
         this.lastUpdated.set(new Date());
         this.status.set(data.latest ? 'ready' : 'empty');
       });
@@ -107,34 +136,63 @@ export class DashboardStore {
     this.manualRefresh.next();
   }
 
-  private load(base: ComparisonBase, strikes: number): Observable<DashboardData> {
-    const changes = this.api.changes(base, strikes).pipe(
-      map((c) => ({ changes: c as ChangesResponse | null, note: null as string | null })),
+  private load(selected: string | null, base: ComparisonBase, strikes: number, interval: number): Observable<DashboardData> {
+    // The NIFTY chart comes from NSE via the backend; if it fails the rest of the dashboard still loads.
+    const chart = this.api.chart(interval).pipe(
+      map((c) => ({ chart: c as ChartResponse | null, chartError: null as string | null })),
       catchError((err: unknown) => {
-        if (err instanceof HttpErrorResponse && (err.status === 409 || err.status === 404)) {
-          const body = err.error as NotEnoughDataResponse | null;
-          return of({ changes: null, note: body?.error ?? 'No data to compare yet.' });
-        }
-        throw err;
+        const body = err instanceof HttpErrorResponse ? (err.error as { error?: string } | null) : null;
+        return of({ chart: null, chartError: body?.error ?? 'Chart unavailable.' });
       }),
     );
-    return forkJoin({
-      latest: orNull(this.api.latestSnapshot()),
-      changes,
-      levels: orNull(this.api.levels(strikes)),
-      momentum: orNull(this.api.momentum(strikes)),
-      straddle: orNull(this.api.straddle()),
-    }).pipe(
-      map((r) => ({
-        latest: r.latest,
-        changes: r.changes.changes,
-        changesNote: r.changes.note,
-        levels: r.levels,
-        momentum: r.momentum,
-        straddle: r.straddle,
-      })),
+
+    return this.api.expiries().pipe(
+      switchMap(({ expiries: raw }) => {
+        const expiries = [...raw].sort((a, b) => expiryDateKey(a) - expiryDateKey(b));
+        const expiry = pickExpiry(expiries, selected);
+        if (!expiry) {
+          return chart.pipe(
+            map((c) => ({ ...emptyData(expiries), ...c })),
+          );
+        }
+        const changes = this.api.changes(expiry, base, strikes).pipe(
+          map((c) => ({ changes: c as ChangesResponse | null, note: null as string | null })),
+          catchError((err: unknown) => {
+            if (err instanceof HttpErrorResponse && (err.status === 409 || err.status === 404)) {
+              const body = err.error as NotEnoughDataResponse | null;
+              return of({ changes: null, note: body?.error ?? 'No data to compare yet.' });
+            }
+            throw err;
+          }),
+        );
+        return forkJoin({
+          latest: orNull(this.api.latestSnapshot(expiry)),
+          changes,
+          levels: orNull(this.api.levels(expiry, strikes)),
+          momentum: orNull(this.api.momentum(expiry, strikes)),
+          straddle: orNull(this.api.straddle(expiry)),
+          chart,
+        }).pipe(
+          map((r) => ({
+            expiries,
+            expiry,
+            latest: r.latest,
+            changes: r.changes.changes,
+            changesNote: r.changes.note,
+            levels: r.levels,
+            momentum: r.momentum,
+            straddle: r.straddle,
+            chart: r.chart.chart,
+            chartError: r.chart.chartError,
+          })),
+        );
+      }),
     );
   }
+}
+
+function emptyData(expiries: string[]): Omit<DashboardData, 'chart' | 'chartError'> {
+  return { expiries, expiry: null, latest: null, changes: null, changesNote: null, levels: null, momentum: null, straddle: null };
 }
 
 function describeError(err: unknown): string {

@@ -50,16 +50,22 @@ export function normalizeOptionChain(
   };
 }
 
-/** The nearest expiry that has not passed yet (today's expiry counts until it ends). */
-export function nearestExpiry(expiries: string[], now: Date = new Date()): string {
+/** The `count` nearest expiries that have not passed yet (today's expiry counts until it ends), soonest first. */
+export function nearestExpiries(expiries: string[], count: number, now: Date = new Date()): string[] {
   const today = istParts(now).dateKey;
   const upcoming = expiries
     .map((e) => ({ e, key: nseDateKey(e) }))
     .filter((x) => x.key >= today)
-    .sort((a, b) => a.key - b.key);
-  const first = upcoming[0];
-  if (!first) throw new Error('No upcoming expiry in contract info');
-  return first.e;
+    .sort((a, b) => a.key - b.key)
+    .slice(0, count)
+    .map((x) => x.e);
+  if (!upcoming.length) throw new Error('No upcoming expiry in contract info');
+  return upcoming;
+}
+
+/** The nearest expiry that has not passed yet. */
+export function nearestExpiry(expiries: string[], now: Date = new Date()): string {
+  return nearestExpiries(expiries, 1, now)[0]!;
 }
 
 /** Fetch one option-chain snapshot from NSE. Uses the nearest expiry unless one is given. */

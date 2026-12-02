@@ -1,4 +1,4 @@
-import type { RawContractInfo, RawMarketStatus, RawOptionChain } from '../interfaces/index.ts';
+import type { RawContractInfo, RawIndexChart, RawMarketStatus, RawOptionChain } from '../interfaces/index.ts';
 
 const BROWSER_HEADERS: Record<string, string> = {
   'User-Agent':
@@ -52,6 +52,12 @@ export class NseClient {
   getOptionChain(type: 'Indices' | 'Equity', symbol: string, expiry: string): Promise<RawOptionChain> {
     const q = new URLSearchParams({ type, symbol, expiry });
     return this.getJson(`/api/option-chain-v3?${q.toString()}`);
+  }
+
+  /** The day's index ticks (about one per second; a few MB). */
+  getIndexChart(index: string): Promise<RawIndexChart> {
+    const q = new URLSearchParams({ index, type: 'index' });
+    return this.getJson(`/api/chart-databyindex-dynamic?${q.toString()}`);
   }
 
   getMarketStatus(): Promise<RawMarketStatus> {

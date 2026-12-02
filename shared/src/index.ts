@@ -154,21 +154,49 @@ export interface StraddleSummary {
   fixedChangeFromOpen: number | null;
 }
 
+/** A price band: 1-σ move from ATM IV over a time window, or ATM ± straddle to expiry. */
+export interface PriceRange {
+  key: 'next-hour' | 'session' | 'expiry';
+  label: string;
+  /** Trading minutes the range covers; null for "to expiry". */
+  minutes: number | null;
+  /** Half-width of the band in points. */
+  move: number;
+  lower: number;
+  upper: number;
+}
+
 /** Key levels from one snapshot (no comparison needed). */
 export interface Levels {
   time: string;
   spot: number;
   atmStrike: number;
-  /** Strike with the most put OI near ATM. */
+  /** Average of ATM call and put implied volatility, %. */
+  atmIv: number | null;
+  /** Strike at or below spot with the most put OI (ATM ± N strikes). */
   support: number;
-  /** Strike with the most call OI near ATM. */
+  /** Strike at or above spot with the most call OI (ATM ± N strikes). */
   resistance: number;
+  /** The same within 3 strikes of spot: the nearest levels that matter intraday. */
+  immediateSupport: number;
+  immediateResistance: number;
+  /** Next hour and rest-of-session (from ATM IV), and to expiry (from the straddle). */
+  ranges: PriceRange[];
   /** ATM strike ± ATM straddle: the move priced in by expiry. Null if ATM premiums are missing. */
   expectedRange: { lower: number; upper: number; straddle: number } | null;
   /** Put OI / call OI over the strikes near ATM. */
   pcr: number | null;
   callOi: number;
   putOi: number;
+}
+
+/** One OHLC candle of the index. `time` is the candle's start, ISO UTC. */
+export interface Candle {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
 }
 
 /* ---------- REST API responses (GET /api/...) ---------- */
@@ -228,3 +256,17 @@ export interface StraddleResponse {
 
 /** GET /api/analysis/levels */
 export type LevelsResponse = Levels & { symbol: string; expiry: string };
+
+/** GET /api/market/chart */
+export interface ChartResponse {
+  index: string;
+  /** Candle length in minutes. */
+  interval: number;
+  /** Previous session's close. */
+  prevClose: number;
+  last: number;
+  change: number;
+  dayHigh: number;
+  dayLow: number;
+  candles: Candle[];
+}

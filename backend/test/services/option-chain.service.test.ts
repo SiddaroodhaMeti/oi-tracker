@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { nearestExpiry, normalizeOptionChain } from '../../src/services/option-chain.service.ts';
+import { nearestExpiries, nearestExpiry, normalizeOptionChain } from '../../src/services/option-chain.service.ts';
 import type { RawOptionChain } from '../../src/interfaces/index.ts';
 
 const raw = JSON.parse(
@@ -28,4 +28,10 @@ test('nearestExpiry picks today until it passes, then the next one', () => {
   assert.equal(nearestExpiry(expiries, new Date('2026-12-02T05:00:00Z')), '08-Dec-2026');
   assert.equal(nearestExpiry(expiries, new Date('2026-12-08T09:00:00Z')), '08-Dec-2026'); // expiry day
   assert.equal(nearestExpiry(expiries, new Date('2026-12-09T05:00:00Z')), '15-Dec-2026');
+});
+
+test('nearestExpiries returns this week and the next ones, soonest first', () => {
+  const expiries = ['29-Dec-2026', '15-Dec-2026', '01-Dec-2026', '08-Dec-2026', '22-Dec-2026'];
+  assert.deepEqual(nearestExpiries(expiries, 3, new Date('2026-12-02T05:00:00Z')), ['08-Dec-2026', '15-Dec-2026', '22-Dec-2026']);
+  assert.deepEqual(nearestExpiries(expiries, 10, new Date('2026-12-23T05:00:00Z')), ['29-Dec-2026']);
 });

@@ -13,14 +13,28 @@ import { IstTimePipe, SignedPipe } from '../../shared/pipes/format.pipes';
       <div class="flex items-baseline gap-3">
         <h1 class="text-lg font-bold tracking-tight">OI Tracker</h1>
         @if (symbol()) {
-          <span class="text-sm text-slate-500 dark:text-slate-400">{{ symbol() }} · expiry {{ expiry() }}</span>
+          <span class="text-sm text-slate-500 dark:text-slate-400">{{ symbol() }}</span>
+        }
+        @if (expiries().length) {
+          <label class="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+            expiry
+            <select
+              class="rounded-md border border-slate-300 bg-white px-2 py-0.5 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              [value]="expiry()"
+              (change)="expiryChange.emit($any($event.target).value)"
+            >
+              @for (e of expiries(); track e) {
+                <option [value]="e" [selected]="e === expiry()">{{ e }}</option>
+              }
+            </select>
+          </label>
         }
       </div>
 
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         @if (spot() !== null) {
           <div>
-            <span class="text-slate-500 dark:text-slate-400">Spot</span>
+            <span class="text-slate-500 dark:text-slate-400">NIFTY 50</span>
             <span class="ml-1.5 font-mono text-base font-semibold">{{ spot()!.toFixed(2) }}</span>
             @if (spotChange() !== null) {
               <span class="ml-1.5 font-mono" [class]="spotTone()">{{ spotChange() | signed }}</span>
@@ -57,6 +71,7 @@ import { IstTimePipe, SignedPipe } from '../../shared/pipes/format.pipes';
 export class StatusBarComponent {
   readonly symbol = input<string | null>(null);
   readonly expiry = input<string | null>(null);
+  readonly expiries = input<string[]>([]);
   readonly spot = input<number | null>(null);
   readonly spotChange = input<number | null>(null);
   readonly nseTime = input<string | null>(null);
@@ -67,6 +82,7 @@ export class StatusBarComponent {
   readonly theme = input<Theme>('dark');
 
   readonly refresh = output<void>();
+  readonly expiryChange = output<string>();
   readonly toggleTheme = output<void>();
 
   protected readonly spotTone = computed(() => toneClass(this.spotChange()));

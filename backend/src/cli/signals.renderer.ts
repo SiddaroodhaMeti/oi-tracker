@@ -67,14 +67,18 @@ export function renderStraddle(s: StraddleSummary): string {
 }
 
 export function renderLevels(l: Levels): string {
-  const range = l.expectedRange
-    ? `${l.expectedRange.lower.toFixed(0)} – ${l.expectedRange.upper.toFixed(0)}` +
-      dim(` (ATM ${l.atmStrike} ± straddle ${l.expectedRange.straddle.toFixed(2)})`)
-    : dim('n/a (ATM premiums missing)');
+  const ranges = l.ranges.map(
+    (r) =>
+      `          ${r.label.padEnd(14)} ${r.lower.toFixed(0)} – ${r.upper.toFixed(0)}  ${dim(`(±${r.move.toFixed(0)})`)}`,
+  );
   return [
     bold('Levels') +
-      `    Support ${green(String(l.support))} ${dim('(max put OI)')}   Resistance ${red(String(l.resistance))} ${dim('(max call OI)')}` +
+      `    Immediate: support ${green(String(l.immediateSupport))}  resistance ${red(String(l.immediateResistance))}` +
+      dim('   (within 3 strikes of spot)'),
+    `          Wider:     support ${green(String(l.support))}  resistance ${red(String(l.resistance))}` +
+      dim('   (max put OI below / call OI above spot)') +
       (l.pcr !== null ? `   PCR ${l.pcr.toFixed(2)}` : ''),
-    `          Expected range by expiry: ${range}`,
+    bold('Ranges') + dim(`    1σ from ATM IV ${l.atmIv?.toFixed(1) ?? '–'}%: price stays inside about 68% of the time`),
+    ...ranges,
   ].join('\n');
 }

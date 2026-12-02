@@ -2,7 +2,9 @@ import { createApp } from './app.ts';
 import { defaultConfig as cfg } from './config/index.ts';
 import { openDatabase } from './db/connection.ts';
 import { MySqlSnapshotRepository } from './repositories/mysql-snapshot.repository.ts';
-import { log } from './utils/logger.ts';
+import { MarketChartService } from './services/market-chart.service.ts';
+import { NseClient } from './services/nse-client.service.ts';
+import { createLogger, log } from './utils/logger.ts';
 
 /**
  * Local read-only API over the snapshot database. Runs alongside the
@@ -10,7 +12,8 @@ import { log } from './utils/logger.ts';
  */
 async function main(): Promise<void> {
   const pool = await openDatabase(cfg.mysql);
-  const app = createApp(new MySqlSnapshotRepository(pool), cfg);
+  const charts = new MarketChartService(new NseClient({ baseUrl: cfg.baseUrl, log: createLogger('nse') }));
+  const app = createApp(new MySqlSnapshotRepository(pool), cfg, charts);
 
   const server = app.listen(cfg.apiPort, cfg.apiHost, () => {
     log(`API listening on http://${cfg.apiHost}:${cfg.apiPort}/api (MySQL database ${cfg.mysql.database})`);

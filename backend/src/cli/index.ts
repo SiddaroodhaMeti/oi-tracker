@@ -8,7 +8,7 @@ import { latestChanges } from '../services/comparison.service.ts';
 import { computeLevels } from '../services/levels.service.ts';
 import { momentumSeries } from '../services/momentum.service.ts';
 import { NseClient } from '../services/nse-client.service.ts';
-import { fetchSnapshot } from '../services/option-chain.service.ts';
+import { fetchSnapshot, nearestExpiries } from '../services/option-chain.service.ts';
 import { loadSession } from '../services/session.service.ts';
 import { straddleSeries, straddleSummary } from '../services/straddle.service.ts';
 import { createLogger, log } from '../utils/logger.ts';
@@ -113,15 +113,20 @@ async function main(): Promise<void> {
 
       case 'once': {
         const client = new NseClient({ baseUrl: cfg.baseUrl, log: createLogger('nse') });
-        const snap = await fetchSnapshot(client, cfg, values.expiry);
-        const id = await repo.save(snap);
-        const t = formatIstTime(new Date(snap.nseTime));
-        log(
-          id === null
-            ? `NSE data unchanged since the last saved snapshot (${t} IST); nothing new saved`
-            : `saved snapshot #${id}: ${snap.symbol} ${snap.expiry}, spot ${snap.underlying} @ ${t} IST, ${snap.quotes.length} quotes`,
-        );
-        await showChanges(repo, snap.expiry, 'previous');
+        const expiries = values.expiry
+          ? [values.expiry]
+          : nearestExpiries((await client.getContractInfo(cfg.symbol)).expiryDates, cfg.expiriesToTrack);
+        for (const expiry of expiries) {
+          const snap = await fetchSnapshot(client, cfg, expiry);
+          const id = await repo.save(snap);
+          const t = formatIstTime(new Date(snap.nseTime));
+          log(
+            id === null
+              ? `${expiry}: NSE data unchanged since the last saved snapshot (${t} IST); nothing new saved`
+              : `${expiry}: saved snapshot #${id}, spot ${snap.underlying} @ ${t} IST, ${snap.quotes.length} quotes`,
+          );
+        }
+        await showChanges(repo, expiries[0]!, 'previous');
         break;
       }
 

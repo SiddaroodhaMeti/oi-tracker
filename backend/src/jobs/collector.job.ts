@@ -1,7 +1,7 @@
 import type { Config } from '../config/index.ts';
 import type { Snapshot, SnapshotRepository } from '../interfaces/index.ts';
 import { NseClient } from '../services/nse-client.service.ts';
-import { fetchSnapshot, nearestExpiry } from '../services/option-chain.service.ts';
+import { fetchSnapshot, nearestExpiries } from '../services/option-chain.service.ts';
 import { createLogger, log } from '../utils/logger.ts';
 import { formatIst, formatIstTime, istParts } from '../utils/time.ts';
 import { isMarketHours, nextTick } from './schedule.ts';
@@ -16,7 +16,7 @@ export interface CollectorOptions {
 /** Poll NSE on a fixed schedule during market hours and save every new snapshot. */
 export async function runCollector(cfg: Config, repo: SnapshotRepository, opts: CollectorOptions = {}): Promise<never> {
   const client = new NseClient({ baseUrl: cfg.baseUrl, log: createLogger('nse') });
-  let expiry: { day: number; value: string } | null = null;
+  let expiries: { day: number; values: string[] } | null = null;
   let closedDay: number | null = null; // a day NSE reported as closed (holiday)
 
   const tick = async () => {
@@ -35,19 +35,26 @@ export async function runCollector(cfg: Config, repo: SnapshotRepository, opts: 
         }
       }
     }
-    if (expiry?.day !== today.dateKey) {
+    if (expiries?.day !== today.dateKey) {
       const info = await client.getContractInfo(cfg.symbol);
-      expiry = { day: today.dateKey, value: nearestExpiry(info.expiryDates, now) };
-      log(`tracking ${cfg.symbol} expiry ${expiry.value}`);
+      expiries = { day: today.dateKey, values: nearestExpiries(info.expiryDates, cfg.expiriesToTrack, now) };
+      log(`tracking ${cfg.symbol} expiries ${expiries.values.join(', ')}`);
     }
-    const snap = await fetchSnapshot(client, cfg, expiry.value);
-    const id = await repo.save(snap);
-    const dataTime = formatIstTime(new Date(snap.nseTime));
-    if (id === null) {
-      log(`no new data from NSE (still ${dataTime})`);
-    } else {
-      log(`saved snapshot #${id}: ${cfg.symbol} ${snap.underlying} @ ${dataTime}, ${snap.quotes.length} quotes`);
-      await opts.onSaved?.({ ...snap, id });
+    // One request per expiry; a failure on one expiry doesn't stop the others.
+    for (const [i, expiry] of expiries.values.entries()) {
+      try {
+        const snap = await fetchSnapshot(client, cfg, expiry);
+        const id = await repo.save(snap);
+        const dataTime = formatIstTime(new Date(snap.nseTime));
+        if (id === null) {
+          log(`${expiry}: no new data from NSE (still ${dataTime})`);
+        } else {
+          log(`${expiry}: saved snapshot #${id}, ${cfg.symbol} ${snap.underlying} @ ${dataTime}, ${snap.quotes.length} quotes`);
+          if (i === 0) await opts.onSaved?.({ ...snap, id }); // report on the nearest expiry
+        }
+      } catch (err) {
+        log(`${expiry}: fetch failed: ${(err as Error).message}`);
+      }
     }
   };
 
