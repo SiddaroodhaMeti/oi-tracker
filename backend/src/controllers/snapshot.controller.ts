@@ -1,6 +1,11 @@
 import type { Request, Response } from 'express';
 import type { Config } from '../config/index.ts';
-import type { SnapshotRepository } from '../interfaces/index.ts';
+import type {
+  ExpiriesResponse,
+  LatestSnapshotResponse,
+  SnapshotListResponse,
+  SnapshotRepository,
+} from '../interfaces/index.ts';
 import { HttpError, queryString } from '../utils/http.ts';
 import { istDayRangeIso } from '../utils/time.ts';
 
@@ -24,7 +29,7 @@ export class SnapshotController {
   /** GET /api/snapshots/expiries?symbol= */
   expiries = async (req: Request, res: Response): Promise<void> => {
     const symbol = this.symbol(req);
-    res.json({ symbol, expiries: await this.repo.expiries(symbol) });
+    res.json({ symbol, expiries: await this.repo.expiries(symbol) } satisfies ExpiriesResponse);
   };
 
   /** GET /api/snapshots?symbol=&expiry=&date=YYYY-MM-DD  (summaries for one IST day, default: latest day) */
@@ -33,12 +38,13 @@ export class SnapshotController {
     const expiry = await this.expiry(req, symbol);
     const date = queryString(req, 'date') ?? (await this.repo.latest(symbol, expiry, 1))[0]?.nseTime;
     if (!date) {
-      res.json({ symbol, expiry, snapshots: [] });
+      res.json({ symbol, expiry, snapshots: [] } satisfies SnapshotListResponse);
       return;
     }
     const range = istDayRangeIso(date);
     if (!range) throw new HttpError(400, '"date" must be YYYY-MM-DD');
-    res.json({ symbol, expiry, snapshots: await this.repo.listBetween(symbol, expiry, range.from, range.to) });
+    const snapshots = await this.repo.listBetween(symbol, expiry, range.from, range.to);
+    res.json({ symbol, expiry, snapshots } satisfies SnapshotListResponse);
   };
 
   /** GET /api/snapshots/latest?symbol=&expiry=  (full snapshot with quotes) */
@@ -47,6 +53,6 @@ export class SnapshotController {
     const expiry = await this.expiry(req, symbol);
     const [snapshot] = await this.repo.latest(symbol, expiry, 1);
     if (!snapshot) throw new HttpError(404, `No snapshots saved for ${symbol} ${expiry}`);
-    res.json(snapshot);
+    res.json(snapshot as LatestSnapshotResponse);
   };
 }

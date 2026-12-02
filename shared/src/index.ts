@@ -1,0 +1,210 @@
+/**
+ * Types shared by the backend and the frontend: the data model and the JSON
+ * shapes of every REST API response. Type-only: nothing here exists at runtime.
+ */
+
+
+export type Side = 'CE' | 'PE';
+
+export interface Quote {
+  strike: number;
+  side: Side;
+  oi: number;
+  /** Change in OI vs the previous day's close, as NSE reports it. */
+  chgOi: number;
+  /** Cumulative traded volume for the day. */
+  volume: number;
+  ltp: number;
+  chg: number;
+  iv: number;
+  bidPrice: number;
+  bidQty: number;
+  askPrice: number;
+  askQty: number;
+  totalBuyQty: number;
+  totalSellQty: number;
+}
+
+export interface Snapshot {
+  id?: number;
+  symbol: string;
+  /** NSE format, e.g. "08-Dec-2026". */
+  expiry: string;
+  /** NSE's own data time (ISO, UTC). Two snapshots with the same value hold the same data. */
+  nseTime: string;
+  /** When we fetched it (ISO, UTC). */
+  fetchedAt: string;
+  underlying: number;
+  quotes: Quote[];
+}
+
+/** A snapshot without its quotes, for listings. */
+export type SnapshotSummary = Omit<Snapshot, 'quotes'> & { id: number };
+
+
+/**
+ * Buildup type from the direction of an option's premium and its OI over the same window.
+ *   premium up,   OI up   -> long buildup   (fresh buying)
+ *   premium down, OI up   -> short buildup  (fresh writing)
+ *   premium up,   OI down -> short covering (writers exiting)
+ *   premium down, OI down -> long unwinding (buyers exiting)
+ */
+export type Buildup = 'long-buildup' | 'short-buildup' | 'short-covering' | 'long-unwinding' | 'none';
+
+/** +1 bullish for the underlying, -1 bearish, 0 neutral. */
+export type Bias = -1 | 0 | 1;
+
+export interface LegChange {
+  oi: number;
+  ltp: number;
+  dOi: number;
+  dVolume: number;
+  dLtp: number;
+  /** Per-minute rates, so different intervals are comparable. */
+  dOiPerMin: number;
+  dVolumePerMin: number;
+  buildup: Buildup;
+  bias: Bias;
+}
+
+export interface StrikeChange {
+  strike: number;
+  isAtm: boolean;
+  CE?: LegChange;
+  PE?: LegChange;
+}
+
+export interface SideTotals {
+  dOi: number;
+  dVolume: number;
+}
+
+export interface Comparison {
+  symbol: string;
+  expiry: string;
+  fromTime: string;
+  toTime: string;
+  minutes: number;
+  underlying: number;
+  dUnderlying: number;
+  atmStrike: number;
+  strikes: StrikeChange[];
+  /** Totals over the strikes shown (ATM ± N). */
+  totals: Record<Side, SideTotals>;
+}
+
+/** What to compare the latest snapshot against. */
+export type ComparisonBase = 'previous' | 'open';
+
+/**
+ * The five parts of the momentum score, each scaled to -1 (bearish) .. +1 (bullish).
+ *   buildup     - buildup at each strike near ATM, weighted by |ΔOI| and closeness to ATM
+ *   oiFlow      - put ΔOI vs call ΔOI near ATM in the last interval (put writing = bullish)
+ *   sessionFlow - the same since the session's first snapshot
+ *   levels      - support (max put OI) and resistance (max call OI) moving up or down
+ *   spot        - the underlying's own move in the interval
+ */
+export interface MomentumComponents {
+  buildup: number;
+  oiFlow: number;
+  sessionFlow: number;
+  levels: number;
+  spot: number;
+}
+
+export type MomentumWeights = MomentumComponents;
+
+export type MomentumLabel = 'strong-bullish' | 'bullish' | 'neutral' | 'bearish' | 'strong-bearish' | 'mixed';
+
+export interface MomentumPoint {
+  time: string;
+  spot: number;
+  /** This interval's score, -100..+100. */
+  raw: number;
+  /** Average of the last few raw scores, -100..+100. Labels use this. */
+  score: number;
+  label: MomentumLabel;
+  /** "low" when spot moved against what OI suggests. */
+  confidence: 'normal' | 'low';
+  components: MomentumComponents;
+  support: number;
+  resistance: number;
+}
+
+export interface StraddlePoint {
+  time: string;
+  spot: number;
+  /** ATM strike at this snapshot, and its CE + PE premium. */
+  atmStrike: number;
+  ceLtp: number;
+  peLtp: number;
+  straddle: number;
+  /** Straddle at the session's opening ATM strike, so strike changes don't cause jumps. */
+  fixedStrike: number;
+  fixedStraddle: number | null;
+  /** Average of ATM CE and PE implied volatility, %. */
+  atmIv: number;
+}
+
+export interface StraddleSummary {
+  latest: StraddlePoint;
+  changeFromPrevious: number | null;
+  changeFromOpen: number;
+  /** Change in the fixed-strike straddle since open (decay + IV, without strike jumps). */
+  fixedChangeFromOpen: number | null;
+}
+
+/* ---------- REST API responses (GET /api/...) ---------- */
+
+/** Error body for any non-2xx response. */
+export interface ApiError {
+  error: string;
+}
+
+/** GET /api/health */
+export interface HealthResponse {
+  status: 'ok';
+  snapshots: number;
+}
+
+/** GET /api/snapshots/expiries */
+export interface ExpiriesResponse {
+  symbol: string;
+  expiries: string[];
+}
+
+/** GET /api/snapshots */
+export interface SnapshotListResponse {
+  symbol: string;
+  expiry: string;
+  snapshots: SnapshotSummary[];
+}
+
+/** GET /api/snapshots/latest */
+export type LatestSnapshotResponse = Snapshot & { id: number };
+
+/** GET /api/analysis/changes (200). With only one snapshot it answers 409 with NotEnoughDataResponse. */
+export type ChangesResponse = Comparison;
+
+export interface NotEnoughDataResponse extends ApiError {
+  latestNseTime?: string;
+}
+
+/** GET /api/analysis/momentum */
+export interface MomentumResponse {
+  symbol: string;
+  expiry: string;
+  /** IST date, YYYY-MM-DD. */
+  date: string;
+  latest: MomentumPoint | null;
+  series: MomentumPoint[];
+}
+
+/** GET /api/analysis/straddle */
+export interface StraddleResponse {
+  symbol: string;
+  expiry: string;
+  date: string;
+  summary: StraddleSummary | null;
+  series: StraddlePoint[];
+}

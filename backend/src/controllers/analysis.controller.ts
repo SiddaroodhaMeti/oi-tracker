@@ -1,6 +1,13 @@
 import type { Request, Response } from 'express';
 import type { Config } from '../config/index.ts';
-import type { ComparisonBase, SnapshotRepository } from '../interfaces/index.ts';
+import type {
+  ChangesResponse,
+  ComparisonBase,
+  MomentumResponse,
+  NotEnoughDataResponse,
+  SnapshotRepository,
+  StraddleResponse,
+} from '../interfaces/index.ts';
 import { latestChanges } from '../services/comparison.service.ts';
 import { momentumSeries } from '../services/momentum.service.ts';
 import { loadSession, type Session } from '../services/session.service.ts';
@@ -41,7 +48,7 @@ export class AnalysisController {
 
     const result = await latestChanges(this.repo, symbol, expiry, base, strikes);
     if (result.ok) {
-      res.json(result.comparison);
+      res.json(result.comparison satisfies ChangesResponse);
       return;
     }
     if (result.reason === 'no-data') throw new HttpError(404, `No snapshots saved for ${symbol} ${expiry}`);
@@ -49,7 +56,7 @@ export class AnalysisController {
     res.status(409).json({
       error: 'Only one snapshot so far; changes appear once NSE publishes newer data',
       latestNseTime: result.latest?.nseTime,
-    });
+    } satisfies NotEnoughDataResponse);
   };
 
   /** GET /api/analysis/momentum?symbol=&expiry=&date=YYYY-MM-DD&strikes=10 */
@@ -57,13 +64,13 @@ export class AnalysisController {
     const strikes = queryInt(req, 'strikes', this.cfg.strikesAround, 50);
     const { symbol, expiry, date, snapshots } = await this.session(req);
     const series = momentumSeries(snapshots, { strikesAround: strikes });
-    res.json({ symbol, expiry, date, latest: series.at(-1) ?? null, series });
+    res.json({ symbol, expiry, date, latest: series.at(-1) ?? null, series } satisfies MomentumResponse);
   };
 
   /** GET /api/analysis/straddle?symbol=&expiry=&date=YYYY-MM-DD */
   straddle = async (req: Request, res: Response): Promise<void> => {
     const { symbol, expiry, date, snapshots } = await this.session(req);
     const series = straddleSeries(snapshots);
-    res.json({ symbol, expiry, date, summary: straddleSummary(series), series });
+    res.json({ symbol, expiry, date, summary: straddleSummary(series), series } satisfies StraddleResponse);
   };
 }

@@ -4,14 +4,18 @@
   "description": "Local NIFTY weekly option-chain tracker: snapshots NSE OI and volume at intervals and analyses how they change.",
   "private": true,
   "workspaces": [
-    "backend"
+    "shared",
+    "backend",
+    "frontend"
   ],
   "scripts": {
     "collect": "npm run collect -w backend --",
     "once": "npm run once -w backend --",
     "report": "npm run report -w backend --",
     "api": "npm run api -w backend --",
-    "typecheck": "npm run typecheck --workspaces",
-    "test": "npm test --workspaces"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "web": "npm start -w frontend",
+    "build:web": "npm run build -w frontend"
   }
 }

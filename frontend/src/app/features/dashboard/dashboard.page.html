@@ -1,0 +1,68 @@
+<div class="mx-auto max-w-[1400px] space-y-4 px-4 py-4 sm:px-6">
+  <app-status-bar
+    [symbol]="store.latest()?.symbol ?? null"
+    [expiry]="store.latest()?.expiry ?? null"
+    [spot]="store.spot()"
+    [spotChange]="store.spotChange()"
+    [nseTime]="store.latest()?.nseTime ?? null"
+    [lastUpdated]="store.lastUpdated()"
+    [refreshing]="store.refreshing()"
+    [error]="store.error()"
+    [refreshSeconds]="refreshSeconds"
+    [theme]="theme.theme()"
+    (refresh)="store.refresh()"
+    (toggleTheme)="theme.toggle()"
+  />
+
+  @if (store.error(); as error) {
+    <div role="alert" class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300">
+      {{ error }}
+      @if (store.lastUpdated()) {
+        <span class="text-rose-600/80 dark:text-rose-400/80">Showing the last data loaded.</span>
+      }
+    </div>
+  }
+
+  @switch (store.status()) {
+    @case ('loading') {
+      <p class="py-24 text-center text-sm text-slate-500 dark:text-slate-400">Loading…</p>
+    }
+    @case ('empty') {
+      <div class="rounded-xl border border-dashed border-slate-300 py-16 text-center dark:border-slate-700">
+        <p class="font-medium">No snapshots saved yet.</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Run <code class="font-mono">npm run once</code> now, or <code class="font-mono">npm run collect</code> during market hours.
+        </p>
+      </div>
+    }
+    @default {
+      @if (store.latest()) {
+        <div class="grid gap-4 lg:grid-cols-3">
+          <app-momentum-card [point]="store.latestMomentum()" />
+          <app-momentum-chart class="lg:col-span-2" [series]="store.momentum()?.series ?? []" />
+
+          <app-changes-table
+            class="lg:col-span-2"
+            [comparison]="store.changes()"
+            [note]="store.changesNote()"
+            [base]="store.base()"
+            (baseChange)="store.base.set($event)"
+          />
+          <app-straddle-panel [data]="store.straddle()" />
+
+          <app-oi-by-strike
+            class="lg:col-span-3"
+            [snapshot]="store.latest()"
+            [comparison]="store.changes()"
+            [momentum]="store.latestMomentum()"
+            [strikesAround]="store.strikes()"
+          />
+        </div>
+      }
+    }
+  }
+
+  <footer class="pb-4 pt-2 text-center text-[11px] text-slate-500 dark:text-slate-500">
+    Personal analysis tool, not trading advice. Data from NSE's public website via an unofficial endpoint.
+  </footer>
+</div>

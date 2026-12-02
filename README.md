@@ -10,7 +10,7 @@ It runs entirely on your own machine. Nothing is deployed, and the API listens o
 
 ```
  ┌──────────────┐  every N min   ┌───────────────┐      ┌──────────────┐      ┌────────────────┐
- │ Collector    │ ─────────────▶ │ NSE client    │ ───▶ │ MySQL        │ ◀─── │ REST API       │ ◀── frontend (planned)
+ │ Collector    │ ─────────────▶ │ NSE client    │ ───▶ │ MySQL        │ ◀─── │ REST API       │ ◀── Angular dashboard
  │ (09:15–15:30 │                │ (session +    │      │ snapshots +  │      │ /api/...       │
  │  IST, Mon–Fri)│               │  retries)     │      │ quotes       │      ├────────────────┤
  └──────────────┘                └───────────────┘      └──────────────┘ ◀─── │ CLI report     │
@@ -25,7 +25,9 @@ It runs entirely on your own machine. Nothing is deployed, and the API listens o
 
 ```
 oi-tracker/
-├── package.json                 npm workspaces root (backend now, frontend later)
+├── package.json                 npm workspaces root
+├── shared/                      types shared by backend and frontend (API contract)
+├── frontend/                    Angular dashboard (see below)
 └── backend/
     ├── src/
     │   ├── config/              settings, read from backend/.env
@@ -63,7 +65,8 @@ npm run once        # fetch one snapshot now and save it
 npm run collect     # poll during market hours (Ctrl+C to stop)
 npm run report      # changes, momentum score and ATM straddle
 npm run api         # REST API on http://127.0.0.1:4000/api
-npm test            # unit tests + MySQL integration tests on oi_tracker_test
+npm run web         # dashboard on http://localhost:4200 (run alongside `npm run api`)
+npm test            # backend (incl. MySQL integration on oi_tracker_test) + frontend tests
 ```
 
 ### CLI options
@@ -102,6 +105,33 @@ Momentum  +85  STRONG BULLISH   (this interval +85)
   Parts:  Buildup +1.00  OI flow +1.00  Session flow +1.00  Levels 0.00  Spot +1.00
   Support 25700 (max put OI)   Resistance 26000 (max call OI)
 Straddle  ATM 25700: 391.50 (CE 181.85 + PE 209.65, IV 14.9%)  vs prev +4.00  since open +4.00
+```
+
+## Dashboard
+
+An Angular app in `frontend/` that reads the local API and refreshes every 60 seconds. Run `npm run api` and `npm run web`, then open http://localhost:4200.
+
+- **Momentum**: the current score with its label, a −100…+100 gauge, its five parts, and support/resistance.
+- **Momentum through the day**: the score (with the ±25/±60 levels) and spot on one chart.
+- **OI & volume changes**: the calls | strike | puts table, comparing with the previous snapshot or the session's first.
+- **ATM straddle**: latest value, changes, and the straddle through the day, including at the opening ATM strike.
+- **Open interest by strike**: call and put OI around ATM with ATM, support and resistance marked.
+- Dark theme by default, with a light-mode toggle remembered per browser.
+
+| Part | Choice |
+|---|---|
+| Framework | Angular 22: standalone components, signals, `@if`/`@for` control flow |
+| Data | `HttpClient` + RxJS polling in a signal-based store; the dev server proxies `/api` to the backend |
+| Charts | Apache ECharts via `ngx-echarts` (trimmed build) |
+| Styling | Tailwind CSS 4 |
+| Types | `@oi-tracker/shared`: the backend's response types, so the two can't drift apart |
+| Tests | Vitest via `ng test` |
+
+```
+frontend/src/app/
+  core/        api client, polling store, theme, ECharts setup
+  features/    dashboard page, momentum, changes, straddle, oi-chart
+  shared/      formatting helpers and pipes, panel component
 ```
 
 ## REST API
@@ -167,5 +197,5 @@ The ATM call + put premium at every snapshot. A falling straddle means time deca
 - [x] Collector, storage, ΔOI/ΔVolume comparison, buildup, CLI report, REST API
 - [x] Momentum score (−100 to +100) from buildup, OI flow, session flow, support/resistance shifts and spot
 - [x] ATM straddle tracker
-- [ ] Frontend dashboard (`frontend/`)
+- [x] Angular dashboard (`frontend/`)
 - [ ] Backtest: does the score predict ATM premium changes 5/15/30 minutes later? (`research/`, pandas)
