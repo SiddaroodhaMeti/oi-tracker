@@ -5,6 +5,7 @@ export type {
   ChartResponse,
   ExpiriesResponse,
   HealthResponse,
+  JournalResponse,
   LatestSnapshotResponse,
   LevelsResponse,
   MomentumResponse,

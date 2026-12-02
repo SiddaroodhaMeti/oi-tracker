@@ -6,9 +6,12 @@ import type {
   ComparisonBase,
   ExpiriesResponse,
   HealthResponse,
+  JournalResponse,
   LatestSnapshotResponse,
   LevelsResponse,
   MomentumResponse,
+  PaperTrade,
+  PaperTradeInput,
   StraddleResponse,
 } from '@oi-tracker/shared';
 import type { Observable } from 'rxjs';
@@ -51,6 +54,20 @@ export class AnalysisApiService {
 
   straddle(expiry: string): Observable<StraddleResponse> {
     return this.http.get<StraddleResponse>('/api/analysis/straddle', { params: { expiry } });
+  }
+
+  /** Paper trades logged on an IST date ("YYYY-MM-DD") or "all", with outcomes brought up to date. */
+  journal(date: string): Observable<JournalResponse> {
+    return this.http.get<JournalResponse>('/api/journal', { params: { date } });
+  }
+
+  /** Log a paper trade; the server fills in entry spot, time and the signals of the moment. */
+  createTrade(input: PaperTradeInput): Observable<PaperTrade> {
+    return this.http.post<PaperTrade>('/api/journal', input);
+  }
+
+  deleteTrade(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/journal/${id}`);
   }
 
   /** NIFTY 50 candles for the latest session (fetched from NSE by the backend, cached there). */

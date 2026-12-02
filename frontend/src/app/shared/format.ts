@@ -45,6 +45,21 @@ export function istDateKey(date: Date): number {
   return Number(s.slice(0, 4)) * 10000 + Number(s.slice(5, 7)) * 100 + Number(s.slice(8, 10));
 }
 
+/** Today's date in IST as "YYYY-MM-DD". */
+export function istDateString(date: Date): string {
+  return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Minutes of trading left today (IST); a full 375-minute session outside market hours. */
+export function minutesLeftInSession(now: Date): number {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const minute = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const open = 9 * 60 + 15;
+  const close = 15 * 60 + 30;
+  const weekday = ist.getUTCDay() >= 1 && ist.getUTCDay() <= 5;
+  return weekday && minute >= open && minute < close ? close - minute : close - open;
+}
+
 /** Indian digit grouping without decimals: 25670.4 → "25,670". */
 export function price(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '–';

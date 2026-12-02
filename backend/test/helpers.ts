@@ -1,7 +1,18 @@
 import type { Pool } from 'mysql2/promise';
 import { mysqlConfig } from '../src/config/index.ts';
 import { openDatabase } from '../src/db/connection.ts';
-import type { Quote, Side, Snapshot, SnapshotRepository, SnapshotSummary } from '../src/interfaces/index.ts';
+import type {
+  JournalRepository,
+  NewPaperTrade,
+  PaperTrade,
+  PricePoint,
+  Quote,
+  Side,
+  Snapshot,
+  SnapshotRepository,
+  SnapshotSummary,
+  TradeOutcome,
+} from '../src/interfaces/index.ts';
 
 export function quote(strike: number, side: Side, over: Partial<Quote> = {}): Quote {
   return {
@@ -59,6 +70,22 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
     return this.select(symbol, expiry).filter((r) => r.nseTime >= fromIso && r.nseTime < toIso);
   }
 
+  async pricePath(
+    symbol: string,
+    expiry: string,
+    fromIso: string,
+    toIso: string,
+    option?: { side: Side; strike: number } | null,
+  ): Promise<PricePoint[]> {
+    return this.select(symbol, expiry)
+      .filter((r) => r.nseTime > fromIso && r.nseTime <= toIso)
+      .map((r) => ({
+        time: r.nseTime,
+        spot: r.underlying,
+        premium: option ? (r.quotes.find((q) => q.side === option.side && q.strike === option.strike)?.ltp ?? null) : null,
+      }));
+  }
+
   async listBetween(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<SnapshotSummary[]> {
     return this.select(symbol, expiry)
       .filter((r) => r.nseTime >= fromIso && r.nseTime < toIso)
@@ -90,8 +117,43 @@ export async function mysqlTestPool(): Promise<Pool | string> {
   try {
     const pool = await openDatabase(cfg);
     await pool.query('DELETE FROM snapshots'); // quotes cascade
+    await pool.query('DELETE FROM paper_trades');
     return pool;
   } catch (err) {
     return `MySQL test database unavailable: ${(err as Error).message}`;
+  }
+}
+
+/** In-memory JournalRepository for unit tests. */
+export class InMemoryJournalRepository implements JournalRepository {
+  private trades: PaperTrade[] = [];
+
+  async create(t: NewPaperTrade): Promise<number> {
+    const id = this.trades.length + 1;
+    this.trades.push({ ...t, id, status: 'open', exitTime: null, exitSpot: null, exitPremium: null, mfe: null, mae: null, points: null });
+    return id;
+  }
+
+  async get(id: number): Promise<PaperTrade | null> {
+    return this.trades.find((t) => t.id === id) ?? null;
+  }
+
+  async list(fromIso?: string, toIso?: string): Promise<PaperTrade[]> {
+    return this.trades
+      .filter((t) => !fromIso || !toIso || (t.createdAt >= fromIso && t.createdAt < toIso))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+  }
+
+  async updateOutcome(id: number, o: TradeOutcome): Promise<void> {
+    const t = this.trades.find((x) => x.id === id);
+    if (!t) return;
+    const sign = t.direction === 'bullish' ? 1 : -1;
+    Object.assign(t, o, { points: o.exitSpot === null ? null : Math.round(sign * (o.exitSpot - t.entrySpot) * 100) / 100 });
+  }
+
+  async delete(id: number): Promise<boolean> {
+    const before = this.trades.length;
+    this.trades = this.trades.filter((t) => t.id !== id);
+    return this.trades.length < before;
   }
 }

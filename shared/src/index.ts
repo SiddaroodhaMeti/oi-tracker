@@ -270,3 +270,81 @@ export interface ChartResponse {
   dayLow: number;
   candles: Candle[];
 }
+
+/* ---------- Paper-trade journal ---------- */
+
+export type TradeDirection = 'bullish' | 'bearish';
+
+/** open = still running; target / stop = that level was reached first; expired = horizon ended first. */
+export type TradeStatus = 'open' | 'target' | 'stop' | 'expired';
+
+/** POST /api/journal body. Entry spot, time and context are filled in by the server from the latest snapshot. */
+export interface PaperTradeInput {
+  expiry: string;
+  direction: TradeDirection;
+  target: number;
+  stop: number;
+  /** 5–375 minutes; capped at the session close (no overnight trades). */
+  horizonMinutes: number;
+  reason?: string;
+  /** Optional option leg whose premium is tracked too. */
+  option?: { side: Side; strike: number } | null;
+}
+
+/** What the dashboard showed when the trade was logged. */
+export interface PaperTradeContext {
+  momentumScore: number | null;
+  momentumLabel: MomentumLabel | null;
+  immediateSupport: number | null;
+  immediateResistance: number | null;
+  nextHourMove: number | null;
+  sessionMove: number | null;
+  atmIv: number | null;
+  straddle: number | null;
+  pcr: number | null;
+}
+
+export interface PaperTrade {
+  id: number;
+  createdAt: string;
+  symbol: string;
+  expiry: string;
+  direction: TradeDirection;
+  entryTime: string;
+  entrySpot: number;
+  target: number;
+  stop: number;
+  horizonMinutes: number;
+  reason: string;
+  option: { side: Side; strike: number; entryPremium: number } | null;
+  context: PaperTradeContext;
+  status: TradeStatus;
+  exitTime: string | null;
+  exitSpot: number | null;
+  exitPremium: number | null;
+  /** Best and worst move in the trade's favour so far, in points (mae is ≤ 0). */
+  mfe: number | null;
+  mae: number | null;
+  /** Points won (+) or lost (−) on spot at exit, in the trade's direction. */
+  points: number | null;
+}
+
+export interface JournalSummary {
+  total: number;
+  open: number;
+  target: number;
+  stop: number;
+  expired: number;
+  /** Targets ÷ closed trades (target + stop + expired); null with no closed trades. */
+  hitRate: number | null;
+  /** Average points per closed trade. */
+  avgPoints: number | null;
+  /** Sum of premium change (exit − entry) over closed trades with an option leg, per unit. */
+  optionPremiumChange: number | null;
+}
+
+/** GET /api/journal */
+export interface JournalResponse {
+  trades: PaperTrade[];
+  summary: JournalSummary;
+}

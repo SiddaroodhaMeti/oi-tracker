@@ -3,7 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createApp } from '../../src/app.ts';
 import { defaultConfig } from '../../src/config/index.ts';
-import { InMemorySnapshotRepository, quote, snapshot } from '../helpers.ts';
+import { JournalService } from '../../src/services/journal.service.ts';
+import { InMemoryJournalRepository, InMemorySnapshotRepository, quote, snapshot } from '../helpers.ts';
 
 const repo = new InMemorySnapshotRepository();
 let base = '';
@@ -17,7 +18,8 @@ before(async () => {
       quote(25600, 'PE', { oi: 1200, volume: 6000, ltp: 110 }),
     ]),
   );
-  const server = createApp(repo, defaultConfig).listen(0, '127.0.0.1');
+  const journal = new JournalService(repo, new InMemoryJournalRepository(), defaultConfig);
+  const server = createApp({ cfg: defaultConfig, snapshots: repo, journal }).listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   close = () => server.close();
@@ -93,6 +95,22 @@ test('GET /analysis/straddle summarises the ATM straddle', async () => {
 
 test('GET /market/chart without a chart service answers 503; bad interval 400', async () => {
   assert.equal((await get('/market/chart')).status, 503);
+});
+
+test('journal: list, input validation, delete', async () => {
+  const list = await get('/journal?date=all');
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body, { trades: [], summary: { total: 0, open: 0, target: 0, stop: 0, expired: 0, hitRate: null, avgPoints: null, optionPremiumChange: null } });
+
+  const post = (body: string) =>
+    fetch(`${base}/journal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  const bad = await post(JSON.stringify({ expiry: '08-Dec-2026', direction: 'sideways' }));
+  assert.equal(bad.status, 400);
+  assert.match(((await bad.json()) as { error: string }).error, /direction/);
+  assert.equal((await post('{not json')).status, 400);
+
+  assert.equal((await fetch(`${base}/journal/99`, { method: 'DELETE' })).status, 404);
+  assert.equal((await get('/journal?date=yesterday')).status, 400);
 });
 
 test('bad input gives 400, unknown data or route gives 404', async () => {

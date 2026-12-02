@@ -26,7 +26,7 @@ describe('MySqlSnapshotRepository', { skip }, () => {
 
   test('DDL scripts are recorded in schema_migrations', async () => {
     const [rows] = await pool.query<RowDataPacket[]>('SELECT name FROM schema_migrations ORDER BY name');
-    assert.deepEqual(rows.map((r) => r.name), ['001_create_snapshots.sql']);
+    assert.deepEqual(rows.map((r) => r.name), ['001_create_snapshots.sql', '002_create_paper_trades.sql']);
   });
 
   test('round-trips a snapshot exactly (dates, times, decimals)', async () => {

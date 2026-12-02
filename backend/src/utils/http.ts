@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { DomainError } from './errors.ts';
 
 /** An error with an HTTP status, thrown by controllers and turned into JSON by `errorHandler`. */
 export class HttpError extends Error {
@@ -43,6 +44,16 @@ export function notFoundHandler(req: Request, res: Response): void {
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message });
+    return;
+  }
+  if (err instanceof DomainError) {
+    const status = { invalid: 400, 'not-found': 404, conflict: 409 }[err.kind];
+    res.status(status).json({ error: err.message });
+    return;
+  }
+  // Malformed JSON body (from express.json()).
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({ error: 'Request body is not valid JSON' });
     return;
   }
   console.error(err);

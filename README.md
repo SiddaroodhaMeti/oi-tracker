@@ -114,6 +114,7 @@ An Angular app in `frontend/` that reads the local API and refreshes every 60 se
 - **NIFTY 50**: session candlesticks (1/3/5/15 min) with previous close, immediate and wider support/resistance, and the next-hour and rest-of-day ranges shaded on the price.
 - **Levels & ranges**: immediate support/resistance (within 3 strikes of spot), wider walls, and the next-hour / rest-of-day / to-expiry ranges.
 - **Expiry selector**: switch between the collected expiries.
+- **Paper-trade journal**: log a hypothetical trade (direction, target, stop, time limit, optional option leg, reason). The API records the entry spot and the signals at that moment, then works out the outcome from the snapshots that follow: target, stop, or expired, plus points, best/worst move and option premium change. Summary: hit rate, average points.
 - **Momentum**: the current score with its label, a −100…+100 gauge, its five parts, and support/resistance.
 - **Momentum through the day**: the score (with the ±25/±60 levels) and spot on one chart.
 - **OI & volume changes**: the calls | strike | puts table, comparing with the previous snapshot or the session's first.
@@ -139,7 +140,7 @@ frontend/src/app/
 
 ## REST API
 
-All endpoints are `GET`, under `http://127.0.0.1:4000/api`. `symbol` defaults to `NIFTY` and `expiry` to the latest expiry with data.
+Endpoints are `GET` unless shown otherwise, under `http://127.0.0.1:4000/api`. `symbol` defaults to `NIFTY` and `expiry` to the latest expiry with data.
 
 | Endpoint | Returns |
 |---|---|
@@ -150,6 +151,9 @@ All endpoints are `GET`, under `http://127.0.0.1:4000/api`. `symbol` defaults to
 | `/analysis/changes?symbol=&expiry=&base=previous\|open&strikes=10` | Per-strike ΔOI, ΔVolume, ΔPremium, rates, buildup and bias |
 | `/analysis/momentum?symbol=&expiry=&date=YYYY-MM-DD&strikes=10` | Momentum score for every interval of the day, with its five parts, support and resistance |
 | `/analysis/levels?symbol=&expiry=&strikes=10` | From the latest snapshot alone: immediate and wider support/resistance, next-hour / rest-of-day / to-expiry ranges, ATM IV and PCR |
+| `GET /journal?date=YYYY-MM-DD\|all` | Paper trades with outcomes brought up to date, plus a summary |
+| `POST /journal` | Log a paper trade (market hours only); entry and context come from the latest snapshot |
+| `DELETE /journal/:id` | Delete a paper trade |
 | `/market/chart?interval=1\|3\|5\|15` | NIFTY 50 candles for the latest session (fetched from NSE on demand, cached 1 min in market hours) |
 | `/analysis/straddle?symbol=&expiry=&date=YYYY-MM-DD` | ATM straddle for every snapshot of the day, plus changes since the previous snapshot and the open |
 
@@ -161,6 +165,7 @@ MySQL 8, InnoDB. See [`backend/src/db/ddl/001_create_snapshots.sql`](backend/src
 
 - `snapshots`: one row per distinct NSE data time. `UNIQUE (symbol, expiry, nse_time)` makes re-fetching unchanged data a no-op.
 - `quotes`: one row per strike and side (`ENUM('CE','PE')`) with OI, change in OI, cumulative volume, LTP, IV, best bid/ask and total buy/sell quantity. Foreign key to `snapshots` with `ON DELETE CASCADE`.
+- `paper_trades`: the journal: entry, target, stop, time limit, optional option leg, the signals at entry (JSON), and the outcome (`002_create_paper_trades.sql`).
 - `schema_migrations`: which DDL scripts have run.
 
 Times are stored in UTC; prices are `DECIMAL`; OI and volume are in **contracts**, matching the NSE website.

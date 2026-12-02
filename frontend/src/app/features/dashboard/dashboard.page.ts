@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { DashboardStore, REFRESH_MS } from '../../core/state/dashboard.store';
 import { ThemeService } from '../../core/theme/theme.service';
 import { ChangesTableComponent } from '../changes/changes-table.component';
+import { JournalPanelComponent } from '../journal/journal-panel.component';
 import { LevelsPanelComponent } from '../levels/levels-panel.component';
 import { MomentumCardComponent } from '../momentum/momentum-card.component';
 import { MomentumChartComponent } from '../momentum/momentum-chart.component';
@@ -22,6 +23,7 @@ import { StatusBarComponent } from './status-bar.component';
     ChangesTableComponent,
     StraddlePanelComponent,
     OiByStrikeComponent,
+    JournalPanelComponent,
   ],
   templateUrl: './dashboard.page.html',
 })

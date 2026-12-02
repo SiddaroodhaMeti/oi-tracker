@@ -1,5 +1,5 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { Quote, Side, Snapshot, SnapshotRepository, SnapshotSummary } from '../interfaces/index.ts';
+import type { PricePoint, Quote, Side, Snapshot, SnapshotRepository, SnapshotSummary } from '../interfaces/index.ts';
 import { isoToSqlDateTime, nseDateToSql, sqlDateTimeToIso, sqlDateToNse } from '../utils/time.ts';
 
 interface SnapshotRow extends RowDataPacket {
@@ -122,6 +122,35 @@ export class MySqlSnapshotRepository implements SnapshotRepository {
       [symbol, nseDateToSql(expiry), isoToSqlDateTime(fromIso), isoToSqlDateTime(toIso)],
     );
     return this.withQuotes(rows);
+  }
+
+  async pricePath(
+    symbol: string,
+    expiry: string,
+    fromIso: string,
+    toIso: string,
+    option?: { side: Side; strike: number } | null,
+  ): Promise<PricePoint[]> {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT s.nse_time, s.underlying, q.ltp
+       FROM snapshots s
+       LEFT JOIN quotes q ON q.snapshot_id = s.id AND q.side = ? AND q.strike = ?
+       WHERE s.symbol = ? AND s.expiry = ? AND s.nse_time > ? AND s.nse_time <= ?
+       ORDER BY s.nse_time ASC`,
+      [
+        option?.side ?? 'CE',
+        option?.strike ?? -1, // no leg: matches nothing, premium stays null
+        symbol,
+        nseDateToSql(expiry),
+        isoToSqlDateTime(fromIso),
+        isoToSqlDateTime(toIso),
+      ],
+    );
+    return rows.map((r) => ({
+      time: sqlDateTimeToIso(r.nse_time as string),
+      spot: r.underlying as number,
+      premium: (r.ltp as number | null) ?? null,
+    }));
   }
 
   async listBetween(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<SnapshotSummary[]> {

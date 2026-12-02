@@ -4,15 +4,18 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import type {
   ChangesResponse,
   ChartResponse,
+  JournalResponse,
   ComparisonBase,
   LatestSnapshotResponse,
   LevelsResponse,
   MomentumResponse,
   NotEnoughDataResponse,
+  PaperTrade,
+  PaperTradeInput,
   StraddleResponse,
 } from '@oi-tracker/shared';
 import { Observable, Subject, catchError, combineLatest, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
-import { expiryDateKey, istDateKey } from '../../shared/format';
+import { expiryDateKey, istDateKey, istDateString } from '../../shared/format';
 import { AnalysisApiService } from '../api/analysis-api.service';
 
 /** How often the dashboard re-reads the local API. New NSE data arrives every few minutes. */
@@ -33,6 +36,7 @@ interface DashboardData {
   straddle: StraddleResponse | null;
   chart: ChartResponse | null;
   chartError: string | null;
+  journal: JournalResponse | null;
 }
 
 /** One request; a 404/409 (no data yet) becomes `null` instead of failing the whole refresh. */
@@ -65,6 +69,8 @@ export class DashboardStore {
   readonly base = signal<ComparisonBase>('previous');
   readonly strikes = signal(10);
   readonly chartInterval = signal<number>(3);
+  /** Journal list: today's trades or all of them. */
+  readonly journalScope = signal<'today' | 'all'>('today');
 
   /** Loaded state. */
   readonly status = signal<LoadStatus>('loading');
@@ -81,6 +87,7 @@ export class DashboardStore {
   readonly straddle = signal<StraddleResponse | null>(null);
   readonly chart = signal<ChartResponse | null>(null);
   readonly chartError = signal<string | null>(null);
+  readonly journal = signal<JournalResponse | null>(null);
 
   /** Derived values. */
   readonly spot = computed(() => this.chart()?.last ?? this.latest()?.underlying ?? null);
@@ -93,14 +100,15 @@ export class DashboardStore {
       toObservable(this.base),
       toObservable(this.strikes),
       toObservable(this.chartInterval),
+      toObservable(this.journalScope),
     ])
       .pipe(
-        switchMap(([selected, base, strikes, interval]) =>
+        switchMap(([selected, base, strikes, interval, scope]) =>
           merge(timer(0, REFRESH_MS), this.manualRefresh).pipe(
             // switchMap cancels a slow request if the next refresh starts first.
             switchMap(() => {
               this.refreshing.set(true);
-              return this.load(selected, base, strikes, interval).pipe(
+              return this.load(selected, base, strikes, interval, scope).pipe(
                 map((data) => ({ data, error: null as string | null })),
                 catchError((err: unknown) => of({ data: null, error: describeError(err) })),
               );
@@ -127,6 +135,7 @@ export class DashboardStore {
         this.straddle.set(data.straddle);
         this.chart.set(data.chart);
         this.chartError.set(data.chartError);
+        this.journal.set(data.journal);
         this.lastUpdated.set(new Date());
         this.status.set(data.latest ? 'ready' : 'empty');
       });
@@ -136,7 +145,27 @@ export class DashboardStore {
     this.manualRefresh.next();
   }
 
-  private load(selected: string | null, base: ComparisonBase, strikes: number, interval: number): Observable<DashboardData> {
+  /** Log a paper trade, then reload so it shows in the journal. */
+  logTrade(input: PaperTradeInput): Observable<PaperTrade> {
+    return this.api.createTrade(input).pipe(
+      map((trade) => {
+        this.refresh();
+        return trade;
+      }),
+    );
+  }
+
+  deleteTrade(id: number): Observable<void> {
+    return this.api.deleteTrade(id).pipe(map(() => this.refresh()));
+  }
+
+  private load(
+    selected: string | null,
+    base: ComparisonBase,
+    strikes: number,
+    interval: number,
+    scope: 'today' | 'all',
+  ): Observable<DashboardData> {
     // The NIFTY chart comes from NSE via the backend; if it fails the rest of the dashboard still loads.
     const chart = this.api.chart(interval).pipe(
       map((c) => ({ chart: c as ChartResponse | null, chartError: null as string | null })),
@@ -146,14 +175,15 @@ export class DashboardStore {
       }),
     );
 
+    // The journal is optional too: an older API without it shouldn't break the dashboard.
+    const journal = this.api.journal(scope === 'all' ? 'all' : istDateString(new Date())).pipe(catchError(() => of(null)));
+
     return this.api.expiries().pipe(
       switchMap(({ expiries: raw }) => {
         const expiries = [...raw].sort((a, b) => expiryDateKey(a) - expiryDateKey(b));
         const expiry = pickExpiry(expiries, selected);
         if (!expiry) {
-          return chart.pipe(
-            map((c) => ({ ...emptyData(expiries), ...c })),
-          );
+          return forkJoin({ c: chart, journal }).pipe(map(({ c, journal: j }) => ({ ...emptyData(expiries), ...c, journal: j })));
         }
         const changes = this.api.changes(expiry, base, strikes).pipe(
           map((c) => ({ changes: c as ChangesResponse | null, note: null as string | null })),
@@ -172,6 +202,7 @@ export class DashboardStore {
           momentum: orNull(this.api.momentum(expiry, strikes)),
           straddle: orNull(this.api.straddle(expiry)),
           chart,
+          journal,
         }).pipe(
           map((r) => ({
             expiries,
@@ -184,6 +215,7 @@ export class DashboardStore {
             straddle: r.straddle,
             chart: r.chart.chart,
             chartError: r.chart.chartError,
+            journal: r.journal,
           })),
         );
       }),
@@ -191,7 +223,7 @@ export class DashboardStore {
   }
 }
 
-function emptyData(expiries: string[]): Omit<DashboardData, 'chart' | 'chartError'> {
+function emptyData(expiries: string[]): Omit<DashboardData, 'chart' | 'chartError' | 'journal'> {
   return { expiries, expiry: null, latest: null, changes: null, changesNote: null, levels: null, momentum: null, straddle: null };
 }
 

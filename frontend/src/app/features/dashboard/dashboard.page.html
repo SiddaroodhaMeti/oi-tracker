@@ -69,6 +69,14 @@
             [levels]="store.levels()"
             [strikesAround]="store.strikes()"
           />
+
+          <app-journal-panel
+            class="lg:col-span-3"
+            [journal]="store.journal()"
+            [levels]="store.levels()"
+            [momentum]="store.latestMomentum()"
+            [expiry]="store.expiry()"
+          />
         </div>
       }
     }

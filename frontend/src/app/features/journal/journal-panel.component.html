@@ -1,0 +1,166 @@
+<app-panel title="Paper-trade journal" subtitle="Log a hypothetical trade; its outcome is worked out from the snapshots that follow. No real orders.">
+  <div panel-actions class="flex overflow-hidden rounded-md border border-slate-300 text-xs dark:border-slate-700" role="group" aria-label="Show trades">
+    @for (s of ['today', 'all']; track s) {
+      <button
+        type="button"
+        class="px-2.5 py-1 capitalize"
+        [class]="scope() === s ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'hover:bg-slate-200 dark:hover:bg-slate-800'"
+        [attr.aria-pressed]="scope() === s"
+        (click)="scope.set($any(s))"
+      >
+        {{ s }}
+      </button>
+    }
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
+    <!-- Entry form -->
+    <form class="space-y-3 text-sm" (submit)="$event.preventDefault(); submit()">
+      <div class="flex items-center justify-between">
+        <div class="flex overflow-hidden rounded-md border border-slate-300 dark:border-slate-700" role="group" aria-label="Direction">
+          <button type="button" class="px-3 py-1.5" [class]="direction() === 'bullish' ? 'bg-emerald-600 text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-800'" (click)="setDirection('bullish')">▲ Bullish</button>
+          <button type="button" class="px-3 py-1.5" [class]="direction() === 'bearish' ? 'bg-rose-600 text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-800'" (click)="setDirection('bearish')">▼ Bearish</button>
+        </div>
+        <button type="button" class="text-xs text-sky-700 hover:underline dark:text-sky-400" (click)="useLevels()" [disabled]="!levels()">Use levels</button>
+      </div>
+
+      @if (levels(); as l) {
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+          Entry ≈ spot <b class="font-mono text-slate-800 dark:text-slate-200">{{ l.spot.toFixed(2) }}</b> (latest snapshot, {{ expiry() }})
+          @if (momentum(); as m) { · momentum <b class="font-mono" [class]="tone(m.score)">{{ m.score > 0 ? '+' : '' }}{{ m.score }}</b> }
+        </p>
+      }
+
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Target (spot)</span>
+          <input type="number" step="any" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-950" [value]="target() ?? ''" (input)="target.set(num($event))" />
+        </label>
+        <label class="block">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Stop / invalidation (spot)</span>
+          <input type="number" step="any" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-950" [value]="stop() ?? ''" (input)="stop.set(num($event))" />
+        </label>
+        <label class="block">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Time limit</span>
+          <select class="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-950" (change)="horizon.set(+$any($event.target).value)">
+            @for (h of horizons; track h.minutes) {
+              <option [value]="h.minutes" [selected]="h.minutes === horizon()">{{ h.label }}</option>
+            }
+          </select>
+        </label>
+        <label class="block">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Option to track (optional)</span>
+          <div class="mt-1 flex gap-1">
+            <select class="w-20 rounded-md border border-slate-300 bg-white px-1 py-1.5 dark:border-slate-700 dark:bg-slate-950" (change)="optionSide.set($any($event.target).value)">
+              <option value="" [selected]="optionSide() === ''">None</option>
+              <option value="CE" [selected]="optionSide() === 'CE'">CE</option>
+              <option value="PE" [selected]="optionSide() === 'PE'">PE</option>
+            </select>
+            <input type="number" step="50" class="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono disabled:opacity-40 dark:border-slate-700 dark:bg-slate-950" [disabled]="!optionSide()" [value]="optionStrike() ?? ''" (input)="optionStrike.set(num($event))" aria-label="Strike" />
+          </div>
+        </label>
+      </div>
+
+      <label class="block">
+        <span class="text-xs text-slate-500 dark:text-slate-400">Reason (what you saw)</span>
+        <input type="text" maxlength="500" placeholder="e.g. Bounce at 25500: put writing building there" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-950" [value]="reason()" (input)="reason.set($any($event.target).value)" />
+      </label>
+
+      @if (check(); as c) {
+        <div class="space-y-1 text-xs">
+          @for (e of c.errors; track e) { <p class="text-rose-600 dark:text-rose-400">{{ e }}</p> }
+          @if (!c.errors.length) {
+            <p class="text-slate-600 dark:text-slate-300">
+              Reward <b class="font-mono">{{ c.reward.toFixed(0) }}</b> pts · risk <b class="font-mono">{{ c.risk.toFixed(0) }}</b> pts ·
+              reward/risk <b class="font-mono">{{ c.rr?.toFixed(2) }}</b>
+            </p>
+          }
+          @for (n of c.notes; track n) { <p class="text-amber-700 dark:text-amber-400">{{ n }}</p> }
+        </div>
+      }
+
+      <button type="submit" class="w-full rounded-md bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-700 disabled:opacity-40" [disabled]="!canSubmit()">
+        {{ saving() ? 'Logging…' : 'Log paper trade' }}
+      </button>
+      @if (message(); as m) {
+        <p class="text-xs" [class]="m.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'" role="status">{{ m.text }}</p>
+      }
+    </form>
+
+    <!-- Trades -->
+    <div class="min-w-0">
+      @if (journal(); as j) {
+        <div class="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+          <span>Trades <b class="font-mono">{{ j.summary.total }}</b></span>
+          <span>Open <b class="font-mono">{{ j.summary.open }}</b></span>
+          <span class="text-emerald-700 dark:text-emerald-400">Target <b class="font-mono">{{ j.summary.target }}</b></span>
+          <span class="text-rose-600 dark:text-rose-400">Stop <b class="font-mono">{{ j.summary.stop }}</b></span>
+          <span>Expired <b class="font-mono">{{ j.summary.expired }}</b></span>
+          <span>Hit rate <b class="font-mono">{{ pct(j.summary.hitRate) }}</b></span>
+          <span>Avg <b class="font-mono" [class]="tone(j.summary.avgPoints)">{{ signedPts(j.summary.avgPoints) }}</b> pts</span>
+          @if (j.summary.optionPremiumChange !== null) {
+            <span>Option premium Δ <b class="font-mono" [class]="tone(j.summary.optionPremiumChange)">{{ signedPts(j.summary.optionPremiumChange) }}</b></span>
+          }
+        </div>
+
+        @if (j.trades.length) {
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[760px] text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-left text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <th class="py-1 font-medium">Logged</th>
+                  <th class="font-medium">Idea</th>
+                  <th class="text-right font-medium">Entry</th>
+                  <th class="text-right font-medium">Target / stop</th>
+                  <th class="pl-3 font-medium">Status</th>
+                  <th class="text-right font-medium">Pts</th>
+                  <th class="text-right font-medium" title="Best / worst move in the trade's favour">Best / worst</th>
+                  <th class="pl-3 font-medium">Option</th>
+                  <th class="pl-3 font-medium">At entry</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (t of j.trades; track t.id) {
+                  <tr class="border-b border-slate-100 align-top last:border-0 dark:border-slate-800/60">
+                    <td class="py-1.5 font-mono">{{ t.createdAt | istTime }}<div class="text-[10px] text-slate-400">#{{ t.id }} · {{ t.horizonMinutes }}m</div></td>
+                    <td class="max-w-[14rem]">
+                      <span class="font-semibold" [class]="t.direction === 'bullish' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">{{ t.direction === 'bullish' ? '▲' : '▼' }} {{ t.direction }}</span>
+                      @if (t.reason) { <div class="truncate text-slate-500 dark:text-slate-400" [title]="t.reason">{{ t.reason }}</div> }
+                    </td>
+                    <td class="text-right font-mono">{{ t.entrySpot.toFixed(2) }}</td>
+                    <td class="text-right font-mono">{{ fmt(t.target) }} / {{ fmt(t.stop) }}</td>
+                    <td class="pl-3">
+                      <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold" [class]="status[t.status].cls">{{ status[t.status].text }}</span>
+                      @if (t.exitTime) { <div class="mt-0.5 font-mono text-[10px] text-slate-400">{{ t.exitTime | istTime }}</div> }
+                    </td>
+                    <td class="text-right font-mono" [class]="tone(t.points)">{{ signedPts(t.points) }}</td>
+                    <td class="text-right font-mono text-slate-500 dark:text-slate-400">{{ signedPts(t.mfe) }} / {{ signedPts(t.mae) }}</td>
+                    <td class="pl-3 font-mono text-slate-600 dark:text-slate-300">{{ premium(t) }}</td>
+                    <td class="pl-3 text-slate-500 dark:text-slate-400">
+                      @if (t.context.momentumScore !== null) { <span [class]="tone(t.context.momentumScore)">{{ t.context.momentumScore > 0 ? '+' : '' }}{{ t.context.momentumScore }}</span> {{ t.context.momentumLabel }} · }
+                      S {{ t.context.immediateSupport ?? '–' }} / R {{ t.context.immediateResistance ?? '–' }}
+                    </td>
+                    <td class="text-right">
+                      <button type="button" class="rounded px-1.5 py-0.5 text-slate-400 hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 dark:hover:text-rose-300" (click)="remove(t)" [attr.aria-label]="'Delete trade ' + t.id">
+                        {{ confirmDelete() === t.id ? 'Delete?' : '✕' }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="py-8 text-center text-sm text-slate-500 dark:text-slate-400">No paper trades {{ scope() === 'today' ? 'today' : 'yet' }}.</p>
+        }
+        <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+          Outcome: whichever of target or stop the spot reaches first at a snapshot; otherwise "expired" at the time limit (or 15:30).
+          Snapshots are every few minutes, so a level touched only briefly in between is not counted.
+        </p>
+      } @else {
+        <p class="py-8 text-center text-sm text-slate-500 dark:text-slate-400">Journal unavailable. Restart the API (npm run api) to enable it.</p>
+      }
+    </div>
+  </div>
+</app-panel>
