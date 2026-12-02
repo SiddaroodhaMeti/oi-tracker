@@ -1,0 +1,130 @@
+import { parseArgs } from 'node:util';
+import { defaultConfig, type Config } from '../config/index.ts';
+import { openDatabase } from '../db/connection.ts';
+import type { ComparisonBase, SnapshotRepository } from '../interfaces/index.ts';
+import { runCollector } from '../jobs/collector.job.ts';
+import { MySqlSnapshotRepository } from '../repositories/mysql-snapshot.repository.ts';
+import { latestChanges } from '../services/comparison.service.ts';
+import { NseClient } from '../services/nse-client.service.ts';
+import { fetchSnapshot } from '../services/option-chain.service.ts';
+import { createLogger, log } from '../utils/logger.ts';
+import { formatIstTime } from '../utils/time.ts';
+import { renderComparison } from './table.renderer.ts';
+
+const USAGE = `Usage: npm run <command> -- [options]
+
+Commands
+  collect   Poll NSE during market hours and save snapshots (Ctrl+C to stop)
+  once      Fetch and save a single snapshot now, then show changes
+  report    Show changes between the two latest saved snapshots
+
+Options
+  --symbol <SYM>          Underlying (default ${defaultConfig.symbol})
+  --interval <min>        Minutes between snapshots (default ${defaultConfig.intervalMinutes})
+  --strikes <n>           Strikes either side of ATM to show (default ${defaultConfig.strikesAround})
+  --expiry <DD-Mon-YYYY>  Expiry to fetch or report on (default: nearest / latest with data)
+  --from-open             report: compare with the session's first snapshot instead of the previous one
+  --ignore-hours          collect: fetch even outside market hours (for testing)`;
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    symbol: { type: 'string' },
+    interval: { type: 'string' },
+    strikes: { type: 'string' },
+    expiry: { type: 'string' },
+    'from-open': { type: 'boolean', default: false },
+    'ignore-hours': { type: 'boolean', default: false },
+    help: { type: 'boolean', short: 'h', default: false },
+  },
+});
+
+function positiveNumber(name: string, raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`--${name} must be a positive number`);
+  return n;
+}
+
+const cfg: Config = {
+  ...defaultConfig,
+  symbol: values.symbol?.toUpperCase() ?? defaultConfig.symbol,
+  intervalMinutes: positiveNumber('interval', values.interval, defaultConfig.intervalMinutes),
+  strikesAround: Math.floor(positiveNumber('strikes', values.strikes, defaultConfig.strikesAround)),
+};
+
+async function showChanges(repo: SnapshotRepository, expiry: string, base: ComparisonBase): Promise<void> {
+  const result = await latestChanges(repo, cfg.symbol, expiry, base, cfg.strikesAround);
+  if (result.ok) {
+    console.log(renderComparison(result.comparison));
+  } else if (result.reason === 'no-data') {
+    console.log(`No snapshots saved yet for ${cfg.symbol} ${expiry}.`);
+  } else {
+    const t = formatIstTime(new Date(result.latest!.nseTime));
+    console.log(
+      `Only one snapshot so far (${cfg.symbol} ${expiry}, NSE time ${t} IST). Changes appear once NSE publishes newer data.`,
+    );
+  }
+}
+
+async function main(): Promise<void> {
+  const command = positionals[0];
+  if (values.help || !command) {
+    console.log(USAGE);
+    return;
+  }
+  const pool = await openDatabase(cfg.mysql);
+  const repo = new MySqlSnapshotRepository(pool);
+  process.on('SIGINT', () => {
+    log('stopping');
+    void pool.end().finally(() => process.exit(0));
+  });
+
+  try {
+    switch (command) {
+      case 'collect':
+        await runCollector(cfg, repo, {
+          ignoreHours: values['ignore-hours'],
+          onSaved: async (snap) => {
+            console.log();
+            await showChanges(repo, snap.expiry, 'previous');
+            console.log();
+          },
+        });
+        break;
+
+      case 'once': {
+        const client = new NseClient({ baseUrl: cfg.baseUrl, log: createLogger('nse') });
+        const snap = await fetchSnapshot(client, cfg, values.expiry);
+        const id = await repo.save(snap);
+        const t = formatIstTime(new Date(snap.nseTime));
+        log(
+          id === null
+            ? `NSE data unchanged since the last saved snapshot (${t} IST); nothing new saved`
+            : `saved snapshot #${id}: ${snap.symbol} ${snap.expiry}, spot ${snap.underlying} @ ${t} IST, ${snap.quotes.length} quotes`,
+        );
+        await showChanges(repo, snap.expiry, 'previous');
+        break;
+      }
+
+      case 'report': {
+        const expiry = values.expiry ?? (await repo.expiries(cfg.symbol))[0];
+        if (!expiry) console.log(`No snapshots saved yet for ${cfg.symbol}. Run "npm run once" or "npm run collect" first.`);
+        else await showChanges(repo, expiry, values['from-open'] ? 'open' : 'previous');
+        break;
+      }
+
+      default:
+        console.error(`Unknown command "${command}".\n`);
+        console.log(USAGE);
+        process.exitCode = 1;
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+main().catch((err: Error) => {
+  console.error(`Error: ${err.message}`);
+  process.exitCode = 1;
+});

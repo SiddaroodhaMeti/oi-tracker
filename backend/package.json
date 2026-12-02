@@ -1,0 +1,28 @@
+{
+  "name": "@oi-tracker/backend",
+  "version": "0.1.0",
+  "description": "Collector, analysis and local REST API for NSE NIFTY option-chain OI and volume.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "collect": "node --env-file-if-exists=.env --import tsx src/cli/index.ts collect",
+    "once": "node --env-file-if-exists=.env --import tsx src/cli/index.ts once",
+    "report": "node --env-file-if-exists=.env --import tsx src/cli/index.ts report",
+    "api": "node --env-file-if-exists=.env --import tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --env-file-if-exists=.env --import tsx --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mysql2": "^3.26.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
