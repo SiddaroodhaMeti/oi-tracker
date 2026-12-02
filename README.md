@@ -61,7 +61,7 @@ Requires **Node.js 22.13+** and **MySQL 8**.
 npm install
 npm run once        # fetch one snapshot now and save it
 npm run collect     # poll during market hours (Ctrl+C to stop)
-npm run report      # changes between the two latest snapshots
+npm run report      # changes, momentum score and ATM straddle
 npm run api         # REST API on http://127.0.0.1:4000/api
 npm test            # unit tests + MySQL integration tests on oi_tracker_test
 ```
@@ -96,6 +96,12 @@ Bld   ΔOI   ΔVol     OI     LTP   ΔLTP   STRIKE   ΔLTP     LTP     OI   ΔVo
  SB  +454   9.4K  57.4K  224.00  -2.00    25600  +1.00  166.00  75.7K  10.3K  +491   LB
  SB  +528  11.2K  45.0K  198.15  -1.00  ▶25650◀  +2.00  189.35  27.6K  12.1K  +565   LB
      -298  13.0K  1.18L  174.85      0    25700  -2.00  215.65  87.4K  13.9K  -261   LU
+
+Momentum  +85  STRONG BULLISH   (this interval +85)
+          -100 ··········|········●· +100
+  Parts:  Buildup +1.00  OI flow +1.00  Session flow +1.00  Levels 0.00  Spot +1.00
+  Support 25700 (max put OI)   Resistance 26000 (max call OI)
+Straddle  ATM 25700: 391.50 (CE 181.85 + PE 209.65, IV 14.9%)  vs prev +4.00  since open +4.00
 ```
 
 ## REST API
@@ -109,6 +115,8 @@ All endpoints are `GET`, under `http://127.0.0.1:4000/api`. `symbol` defaults to
 | `/snapshots?symbol=&expiry=&date=YYYY-MM-DD` | Snapshot summaries for one IST day (default: latest day) |
 | `/snapshots/latest?symbol=&expiry=` | Latest snapshot with all quotes |
 | `/analysis/changes?symbol=&expiry=&base=previous\|open&strikes=10` | Per-strike ΔOI, ΔVolume, ΔPremium, rates, buildup and bias |
+| `/analysis/momentum?symbol=&expiry=&date=YYYY-MM-DD&strikes=10` | Momentum score for every interval of the day, with its five parts, support and resistance |
+| `/analysis/straddle?symbol=&expiry=&date=YYYY-MM-DD` | ATM straddle for every snapshot of the day, plus changes since the previous snapshot and the open |
 
 Errors are JSON `{ "error": "…" }`: 400 for bad parameters, 404 for no data, 409 when only one snapshot exists so there is nothing to compare yet.
 
@@ -124,6 +132,27 @@ Times are stored in UTC; prices are `DECIMAL`; OI and volume are in **contracts*
 
 Services and controllers depend on a `SnapshotRepository` interface, not on MySQL. Unit tests use an in-memory implementation; the MySQL implementation has its own integration tests against `oi_tracker_test`.
 
+## Momentum score
+
+Each interval gets a score from **−100 (strongly bearish) to +100 (strongly bullish)**, built from five parts that are each scaled to −1..+1 and shown separately, so you can always see *why*:
+
+| Part | Weight | What it measures |
+|---|---|---|
+| Buildup | 35% | Buildup at each strike near ATM (table below), weighted by \|ΔOI\| and closeness to ATM |
+| OI flow | 25% | Put ΔOI vs call ΔOI within 5 strikes of ATM this interval; more put writing = bullish |
+| Session flow | 15% | The same since the session's first snapshot |
+| Levels | 15% | Support (max put OI) and resistance (max call OI) moving up or down |
+| Spot | 10% | The underlying's own move (a 0.05% move in one interval counts as full) |
+
+- The displayed score averages the **last 3 intervals**, so one noisy reading doesn't flip it.
+- Labels: ±25 bullish/bearish, ±60 strong. **Mixed** when the parts point in opposite directions (agreement below 30%).
+- **Low confidence** when spot moves against what OI suggests.
+- The weights are a starting point, kept in `backend/src/config/index.ts`. The plan is to tune them once enough data is collected (see Roadmap).
+
+## ATM straddle
+
+The ATM call + put premium at every snapshot. A falling straddle means time decay or falling IV (good for sellers, bad for buyers); a rising one means IV expanding or a strong move. Because the ATM strike changes as spot moves, the straddle at the **session's opening ATM strike** is tracked too, which shows decay and IV change without strike jumps.
+
 ## Buildup reference
 
 | Premium | OI | Buildup | Calls imply | Puts imply |
@@ -136,7 +165,7 @@ Services and controllers depend on a `SnapshotRepository` interface, not on MySQ
 ## Roadmap
 
 - [x] Collector, storage, ΔOI/ΔVolume comparison, buildup, CLI report, REST API
-- [ ] Momentum score (−100 to +100) from buildup, writing pressure, intraday PCR, support/resistance shifts and spot confirmation
-- [ ] ATM straddle tracker
+- [x] Momentum score (−100 to +100) from buildup, OI flow, session flow, support/resistance shifts and spot
+- [x] ATM straddle tracker
 - [ ] Frontend dashboard (`frontend/`)
 - [ ] Backtest: does the score predict ATM premium changes 5/15/30 minutes later? (`research/`, pandas)

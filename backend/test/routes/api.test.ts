@@ -63,7 +63,28 @@ test('GET /analysis/changes compares the two latest snapshots', async () => {
   assert.equal(atm.PE.buildup, 'long-buildup');
 });
 
+test('GET /analysis/momentum scores the session', async () => {
+  // Call writing + put buying with spot falling: bearish on every part except levels.
+  const { status, body } = await get('/analysis/momentum');
+  assert.equal(status, 200);
+  assert.equal(body.date, '2026-12-02');
+  assert.equal(body.series.length, 1);
+  assert.equal(body.latest.raw, -65);
+  assert.equal(body.latest.label, 'strong-bearish');
+  assert.deepEqual(body.latest.components, { buildup: -1, oiFlow: -0.5, sessionFlow: -0.5, levels: 0, spot: -1 });
+});
+
+test('GET /analysis/straddle summarises the ATM straddle', async () => {
+  const { status, body } = await get('/analysis/straddle');
+  assert.equal(status, 200);
+  assert.equal(body.series.length, 2);
+  assert.equal(body.summary.latest.straddle, 200); // 90 + 110
+  assert.equal(body.summary.changeFromOpen, 0);
+});
+
 test('bad input gives 400, unknown data or route gives 404', async () => {
+  assert.equal((await get('/analysis/momentum?date=2-12-2026')).status, 400);
+  assert.equal((await get('/analysis/straddle?date=2026-11-30')).status, 404);
   assert.equal((await get('/analysis/changes?base=yesterday')).status, 400);
   assert.equal((await get('/analysis/changes?strikes=0')).status, 400);
   assert.equal((await get('/snapshots?date=02-12-2026')).status, 400);

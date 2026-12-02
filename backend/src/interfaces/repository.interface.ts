@@ -12,6 +12,8 @@ export interface SnapshotRepository {
   latest(symbol: string, expiry: string, count: number): Promise<Snapshot[]>;
   /** The first snapshot whose NSE time is at or after `sinceIso`, with quotes. */
   firstSince(symbol: string, expiry: string, sinceIso: string): Promise<Snapshot | null>;
+  /** Full snapshots (with quotes) with fromIso <= NSE time < toIso, oldest first. */
+  between(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<Snapshot[]>;
   /** Snapshot summaries (no quotes) with fromIso <= NSE time < toIso, oldest first. */
   listBetween(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<SnapshotSummary[]>;
   /** Expiries that have data for a symbol, most recent data first. */

@@ -115,6 +115,15 @@ export class MySqlSnapshotRepository implements SnapshotRepository {
     return (await this.withQuotes(rows))[0] ?? null;
   }
 
+  async between(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<Snapshot[]> {
+    const [rows] = await this.pool.query<SnapshotRow[]>(
+      `SELECT ${SNAPSHOT_COLUMNS} FROM snapshots
+       WHERE symbol = ? AND expiry = ? AND nse_time >= ? AND nse_time < ? ORDER BY nse_time ASC`,
+      [symbol, nseDateToSql(expiry), isoToSqlDateTime(fromIso), isoToSqlDateTime(toIso)],
+    );
+    return this.withQuotes(rows);
+  }
+
   async listBetween(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<SnapshotSummary[]> {
     const [rows] = await this.pool.query<SnapshotRow[]>(
       `SELECT ${SNAPSHOT_COLUMNS} FROM snapshots

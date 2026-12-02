@@ -1,3 +1,5 @@
+import type { MomentumWeights } from '../interfaces/index.ts';
+
 /**
  * Settings, read from environment variables. `npm run ...` scripts load
  * backend/.env automatically (see .env.example).
@@ -55,6 +57,25 @@ export const defaultConfig: Config = {
   mysql: mysqlConfig(),
   apiHost: '127.0.0.1',
   apiPort: Number(env.OI_API_PORT ?? 4000),
+};
+
+/**
+ * Momentum score settings. The weights are a starting point, to be tuned once
+ * there is enough collected data to test which parts actually predict moves.
+ */
+export const momentumSettings = {
+  weights: { buildup: 0.35, oiFlow: 0.25, sessionFlow: 0.15, levels: 0.15, spot: 0.1 } satisfies MomentumWeights,
+  /** Strikes either side of ATM used for the interval OI flow. */
+  flowStrikes: 5,
+  /** A spot move of this fraction of spot in one interval counts as a full +1/-1. */
+  fullSpotMove: 0.0005,
+  /** Number of interval scores averaged into the displayed score. */
+  smoothing: 3,
+  /** |score| at or above these gives "bullish"/"bearish" and "strong-...". */
+  threshold: 25,
+  strongThreshold: 60,
+  /** Below this agreement (|Σ w·c| / Σ w·|c|) the parts disagree too much to call a side. */
+  minAgreement: 0.3,
 };
 
 /** Regular F&O session in IST, as minutes after midnight. */

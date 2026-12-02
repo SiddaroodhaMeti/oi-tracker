@@ -55,6 +55,10 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
     return this.select(symbol, expiry).find((r) => r.nseTime >= sinceIso) ?? null;
   }
 
+  async between(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<Snapshot[]> {
+    return this.select(symbol, expiry).filter((r) => r.nseTime >= fromIso && r.nseTime < toIso);
+  }
+
   async listBetween(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<SnapshotSummary[]> {
     return this.select(symbol, expiry)
       .filter((r) => r.nseTime >= fromIso && r.nseTime < toIso)

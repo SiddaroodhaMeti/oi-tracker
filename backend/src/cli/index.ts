@@ -5,10 +5,14 @@ import type { ComparisonBase, SnapshotRepository } from '../interfaces/index.ts'
 import { runCollector } from '../jobs/collector.job.ts';
 import { MySqlSnapshotRepository } from '../repositories/mysql-snapshot.repository.ts';
 import { latestChanges } from '../services/comparison.service.ts';
+import { momentumSeries } from '../services/momentum.service.ts';
 import { NseClient } from '../services/nse-client.service.ts';
 import { fetchSnapshot } from '../services/option-chain.service.ts';
+import { loadSession } from '../services/session.service.ts';
+import { straddleSeries, straddleSummary } from '../services/straddle.service.ts';
 import { createLogger, log } from '../utils/logger.ts';
 import { formatIstTime } from '../utils/time.ts';
+import { renderMomentum, renderStraddle } from './signals.renderer.ts';
 import { renderComparison } from './table.renderer.ts';
 
 const USAGE = `Usage: npm run <command> -- [options]
@@ -16,7 +20,7 @@ const USAGE = `Usage: npm run <command> -- [options]
 Commands
   collect   Poll NSE during market hours and save snapshots (Ctrl+C to stop)
   once      Fetch and save a single snapshot now, then show changes
-  report    Show changes between the two latest saved snapshots
+  report    Show changes between the two latest saved snapshots, plus momentum and straddle
 
 Options
   --symbol <SYM>          Underlying (default ${defaultConfig.symbol})
@@ -57,6 +61,14 @@ async function showChanges(repo: SnapshotRepository, expiry: string, base: Compa
   const result = await latestChanges(repo, cfg.symbol, expiry, base, cfg.strikesAround);
   if (result.ok) {
     console.log(renderComparison(result.comparison));
+    const session = await loadSession(repo, cfg.symbol, expiry);
+    if (session) {
+      const momentum = momentumSeries(session.snapshots, { strikesAround: cfg.strikesAround }).at(-1);
+      const straddle = straddleSummary(straddleSeries(session.snapshots));
+      console.log();
+      if (momentum) console.log(renderMomentum(momentum));
+      if (straddle) console.log(renderStraddle(straddle));
+    }
   } else if (result.reason === 'no-data') {
     console.log(`No snapshots saved yet for ${cfg.symbol} ${expiry}.`);
   } else {

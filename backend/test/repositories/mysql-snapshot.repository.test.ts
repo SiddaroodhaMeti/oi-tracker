@@ -61,6 +61,9 @@ describe('MySqlSnapshotRepository', { skip }, () => {
     assert.deepEqual(two.map((s) => s.underlying), [25670.45, 25600]);
     assert.equal((await repo.firstSince('NIFTY', '08-Dec-2026', '2026-12-02T03:30:00.000Z'))?.underlying, 25600);
 
+    const full = await repo.between('NIFTY', '08-Dec-2026', '2026-12-01T18:30:00.000Z', '2026-12-02T18:30:00.000Z');
+    assert.deepEqual(full.map((s) => [s.underlying, s.quotes.length]), [[25600, 1], [25670.45, 2]]);
+
     const day = await repo.listBetween('NIFTY', '08-Dec-2026', '2026-12-01T18:30:00.000Z', '2026-12-02T18:30:00.000Z');
     assert.deepEqual(day.map((s) => s.underlying), [25600, 25670.45]);
     assert.deepEqual(await repo.expiries('NIFTY'), ['08-Dec-2026', '15-Dec-2026']);
