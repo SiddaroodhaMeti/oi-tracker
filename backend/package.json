@@ -11,6 +11,7 @@
     "collect": "node --env-file-if-exists=.env --import tsx src/cli/index.ts collect",
     "once": "node --env-file-if-exists=.env --import tsx src/cli/index.ts once",
     "report": "node --env-file-if-exists=.env --import tsx src/cli/index.ts report",
+    "evaluate": "node --env-file-if-exists=.env --import tsx src/cli/index.ts evaluate",
     "api": "node --env-file-if-exists=.env --import tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=.env --import tsx --test --test-concurrency=1 \"test/**/*.test.ts\""

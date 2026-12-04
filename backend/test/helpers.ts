@@ -92,6 +92,18 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
       .map(({ quotes: _q, ...summary }) => summary);
   }
 
+  async sessionIndex(symbol: string) {
+    const counts = new Map<string, { date: string; expiry: string; snapshots: number }>();
+    for (const r of this.rows.filter((x) => x.symbol === symbol)) {
+      const date = new Date(Date.parse(r.nseTime) + 330 * 60_000).toISOString().slice(0, 10);
+      const key = `${date}|${r.expiry}`;
+      const e = counts.get(key) ?? { date, expiry: r.expiry, snapshots: 0 };
+      e.snapshots++;
+      counts.set(key, e);
+    }
+    return [...counts.values()].sort((a, b) => a.date.localeCompare(b.date) || a.expiry.localeCompare(b.expiry));
+  }
+
   async expiries(symbol: string): Promise<string[]> {
     const latestByExpiry = new Map<string, string>();
     for (const r of this.rows.filter((x) => x.symbol === symbol)) {

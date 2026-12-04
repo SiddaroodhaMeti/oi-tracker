@@ -1,4 +1,5 @@
 import type { PaperTrade, Side } from '@oi-tracker/shared';
+import type { SessionIndexEntry } from './evaluation.interface.ts';
 import type { Snapshot, SnapshotSummary } from './snapshot.interface.ts';
 
 /** Spot (and optionally one option's premium) at one snapshot time. */
@@ -37,6 +38,8 @@ export interface SnapshotRepository {
   ): Promise<PricePoint[]>;
   /** Expiries that have data for a symbol, most recent data first. */
   expiries(symbol: string): Promise<string[]>;
+  /** Every (IST trading day, expiry) with data and its snapshot count, oldest day first. */
+  sessionIndex(symbol: string): Promise<SessionIndexEntry[]>;
   /** Total number of stored snapshots. */
   count(): Promise<number>;
 }

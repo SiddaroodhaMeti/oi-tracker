@@ -12,6 +12,7 @@
     "collect": "npm run collect -w backend --",
     "once": "npm run once -w backend --",
     "report": "npm run report -w backend --",
+    "evaluate": "npm run evaluate -w backend --",
     "api": "npm run api -w backend --",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",

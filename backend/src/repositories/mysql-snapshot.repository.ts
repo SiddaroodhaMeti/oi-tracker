@@ -1,5 +1,13 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { PricePoint, Quote, Side, Snapshot, SnapshotRepository, SnapshotSummary } from '../interfaces/index.ts';
+import type {
+  PricePoint,
+  Quote,
+  SessionIndexEntry,
+  Side,
+  Snapshot,
+  SnapshotRepository,
+  SnapshotSummary,
+} from '../interfaces/index.ts';
 import { isoToSqlDateTime, nseDateToSql, sqlDateTimeToIso, sqlDateToNse } from '../utils/time.ts';
 
 interface SnapshotRow extends RowDataPacket {
@@ -160,6 +168,17 @@ export class MySqlSnapshotRepository implements SnapshotRepository {
       [symbol, nseDateToSql(expiry), isoToSqlDateTime(fromIso), isoToSqlDateTime(toIso)],
     );
     return rows.map(toSummary);
+  }
+
+  async sessionIndex(symbol: string): Promise<SessionIndexEntry[]> {
+    // nse_time is UTC; shift by +05:30 to group by the IST trading day.
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT DATE_FORMAT(DATE_ADD(nse_time, INTERVAL 330 MINUTE), '%Y-%m-%d') AS ist_date, expiry, COUNT(*) AS n
+       FROM snapshots WHERE symbol = ?
+       GROUP BY ist_date, expiry ORDER BY ist_date, expiry`,
+      [symbol],
+    );
+    return rows.map((r) => ({ date: r.ist_date as string, expiry: sqlDateToNse(r.expiry as string), snapshots: Number(r.n) }));
   }
 
   async expiries(symbol: string): Promise<string[]> {

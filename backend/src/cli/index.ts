@@ -5,6 +5,7 @@ import type { ComparisonBase, SnapshotRepository } from '../interfaces/index.ts'
 import { runCollector } from '../jobs/collector.job.ts';
 import { MySqlSnapshotRepository } from '../repositories/mysql-snapshot.repository.ts';
 import { latestChanges } from '../services/comparison.service.ts';
+import { combineDays, evaluateDay, pickDailySessions } from '../services/evaluation.service.ts';
 import { computeLevels } from '../services/levels.service.ts';
 import { momentumSeries } from '../services/momentum.service.ts';
 import { NseClient } from '../services/nse-client.service.ts';
@@ -13,6 +14,7 @@ import { loadSession } from '../services/session.service.ts';
 import { straddleSeries, straddleSummary } from '../services/straddle.service.ts';
 import { createLogger, log } from '../utils/logger.ts';
 import { formatIstTime } from '../utils/time.ts';
+import { renderDay, renderTotals } from './evaluation.renderer.ts';
 import { renderLevels, renderMomentum, renderStraddle } from './signals.renderer.ts';
 import { renderComparison } from './table.renderer.ts';
 
@@ -22,6 +24,7 @@ Commands
   collect   Poll NSE during market hours and save snapshots (Ctrl+C to stop)
   once      Fetch and save a single snapshot now, then show changes
   report    Show changes between the two latest saved snapshots, plus momentum and straddle
+  evaluate  Check every collected day's signals against what happened next, plus totals
 
 Options
   --symbol <SYM>          Underlying (default ${defaultConfig.symbol})
@@ -29,7 +32,9 @@ Options
   --strikes <n>           Strikes either side of ATM to show (default ${defaultConfig.strikesAround})
   --expiry <DD-Mon-YYYY>  Expiry to fetch or report on (default: nearest / latest with data)
   --from-open             report: compare with the session's first snapshot instead of the previous one
-  --ignore-hours          collect: fetch even outside market hours (for testing)`;
+  --ignore-hours          collect: fetch even outside market hours (for testing)
+  --days <n>              evaluate: only the last n trading days (default: all)
+  --json                  evaluate: print the results as JSON`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -40,6 +45,8 @@ const { positionals, values } = parseArgs({
     expiry: { type: 'string' },
     'from-open': { type: 'boolean', default: false },
     'ignore-hours': { type: 'boolean', default: false },
+    days: { type: 'string' },
+    json: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
@@ -134,6 +141,31 @@ async function main(): Promise<void> {
         const expiry = values.expiry ?? (await repo.expiries(cfg.symbol))[0];
         if (!expiry) console.log(`No snapshots saved yet for ${cfg.symbol}. Run "npm run once" or "npm run collect" first.`);
         else await showChanges(repo, expiry, values['from-open'] ? 'open' : 'previous');
+        break;
+      }
+
+      case 'evaluate': {
+        // Each day is checked on its nearest expiry (unless --expiry is given), like the dashboard's default.
+        let sessions = pickDailySessions(await repo.sessionIndex(cfg.symbol), values.expiry);
+        if (values.days) sessions = sessions.slice(-Math.floor(positiveNumber('days', values.days, 1)));
+        const days = [];
+        for (const session of sessions) {
+          const from = new Date(`${session.date}T00:00:00+05:30`).toISOString();
+          const to = new Date(Date.parse(from) + 24 * 3600_000).toISOString();
+          const day = evaluateDay(await repo.between(cfg.symbol, session.expiry, from, to), session.date, cfg.strikesAround);
+          if (day) days.push(day);
+        }
+        if (!days.length) {
+          console.log(`No day with at least two snapshots yet for ${cfg.symbol}. Run "npm run collect" during market hours.`);
+          break;
+        }
+        const totals = combineDays(days);
+        if (values.json) {
+          console.log(JSON.stringify({ days, totals }, null, 2));
+        } else {
+          for (const day of days) console.log(`${renderDay(day)}\n`);
+          console.log(renderTotals(totals));
+        }
         break;
       }
 

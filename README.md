@@ -64,6 +64,7 @@ npm install
 npm run once        # fetch one snapshot now and save it
 npm run collect     # poll during market hours (Ctrl+C to stop)
 npm run report      # changes, momentum score and ATM straddle
+npm run evaluate    # check every collected day's signals against what happened next
 npm run api         # REST API on http://127.0.0.1:4000/api
 npm run web         # dashboard on http://localhost:4200 (run alongside `npm run api`)
 npm test            # backend (incl. MySQL integration on oi_tracker_test) + frontend tests
@@ -171,6 +172,21 @@ MySQL 8, InnoDB. See [`backend/src/db/ddl/001_create_snapshots.sql`](backend/src
 Times are stored in UTC; prices are `DECIMAL`; OI and volume are in **contracts**, matching the NSE website.
 
 Services and controllers depend on a `SnapshotRepository` interface, not on MySQL. Unit tests use an in-memory implementation; the MySQL implementation has its own integration tests against `oi_tracker_test`.
+
+## Evaluating the signals
+
+`npm run evaluate` checks each collected trading day (on that day's nearest expiry) against what actually happened afterwards, then pools all days:
+
+| Check | Question it answers |
+|---|---|
+| NSE updates | How often does NSE's data really change? (sets the useful polling interval) |
+| Next-hour range | Did spot end the following hour inside the 1σ band? Theory says about 68% |
+| Levels held | When spot came within 30 pts of immediate support/resistance, did it break 10+ pts through within 30 min? |
+| Momentum → 15 / 30 min | Did the score's sign match the next move? All readings, and strong ones (\|score\| ≥ 25), plus correlation |
+| Straddle | Points per hour lost or gained at the opening ATM strike, and ATM IV |
+| OI added | Strikes where writers added the most positions over the session |
+
+Each pooled rate shows its sample size and a ±95% margin, so a 60% on 15 cases isn't mistaken for a proven edge. Options: `--days 10` (last 10 days only), `--expiry 15-Dec-2026`, `--json`.
 
 ## Momentum score
 
