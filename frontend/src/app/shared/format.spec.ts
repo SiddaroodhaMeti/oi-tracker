@@ -1,5 +1,5 @@
 import { pickExpiry } from '../core/state/dashboard.store';
-import { compact, expiryDateKey, istTime, price, signed, toneClass } from './format';
+import { breakEvenWinRate, compact, expiryDateKey, istTime, price, riskReward, signed, toneClass } from './format';
 
 describe('format', () => {
   it('compact uses K, lakh and crore', () => {
@@ -45,6 +45,16 @@ describe('expiries', () => {
     expect(pickExpiry(list, 'gone', 20261208)).toBe('08-Dec-2026'); // expiry day still counts
     expect(pickExpiry(list, null, 20261220)).toBe('15-Dec-2026'); // all passed: latest
     expect(pickExpiry([], null)).toBeNull();
+  });
+
+  it('riskReward quotes risk as 1, and breakEvenWinRate = risk / (risk + reward)', () => {
+    expect(riskReward(50, 100)).toBe('1 : 2.0');
+    expect(riskReward(133, 67)).toBe('1 : 0.50');
+    expect(riskReward(0, 100)).toBe('–');
+    expect(breakEvenWinRate(100, 100)).toBe(0.5);
+    expect(breakEvenWinRate(50, 100)).toBeCloseTo(0.333, 3);
+    expect(breakEvenWinRate(133, 67)).toBeCloseTo(0.665, 3);
+    expect(breakEvenWinRate(100, 0)).toBeNull();
   });
 
   it('price groups digits the Indian way', () => {

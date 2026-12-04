@@ -71,9 +71,12 @@
           @for (e of c.errors; track e) { <p class="text-rose-600 dark:text-rose-400">{{ e }}</p> }
           @if (!c.errors.length) {
             <p class="text-slate-600 dark:text-slate-300">
-              Reward <b class="font-mono">{{ c.reward.toFixed(0) }}</b> pts · risk <b class="font-mono">{{ c.risk.toFixed(0) }}</b> pts ·
-              reward/risk <b class="font-mono">{{ c.rr?.toFixed(2) }}</b>
+              Risk <b class="font-mono">{{ c.risk.toFixed(0) }}</b> pts · reward <b class="font-mono">{{ c.reward.toFixed(0) }}</b> pts ·
+              risk : reward <b class="font-mono" [class]="c.reward >= c.risk ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'">{{ c.riskReward }}</b>
             </p>
+            @if (c.breakEven !== null) {
+              <p class="text-slate-500 dark:text-slate-400">Break-even win rate: <b class="font-mono">{{ pct(c.breakEven) }}</b> (must win more often than this to come out ahead)</p>
+            }
           }
           @for (n of c.notes; track n) { <p class="text-amber-700 dark:text-amber-400">{{ n }}</p> }
         </div>
@@ -112,6 +115,7 @@
                   <th class="font-medium">Idea</th>
                   <th class="text-right font-medium">Entry</th>
                   <th class="text-right font-medium">Target / stop</th>
+                  <th class="pl-3 text-right font-medium" title="Risk : reward at entry">R : R</th>
                   <th class="pl-3 font-medium">Status</th>
                   <th class="text-right font-medium">Pts</th>
                   <th class="text-right font-medium" title="Best / worst move in the trade's favour">Best / worst</th>
@@ -130,6 +134,7 @@
                     </td>
                     <td class="text-right font-mono">{{ t.entrySpot.toFixed(2) }}</td>
                     <td class="text-right font-mono">{{ fmt(t.target) }} / {{ fmt(t.stop) }}</td>
+                    <td class="pl-3 text-right font-mono">{{ tradeRiskReward(t) }}</td>
                     <td class="pl-3">
                       <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold" [class]="status[t.status].cls">{{ status[t.status].text }}</span>
                       @if (t.exitTime) { <div class="mt-0.5 font-mono text-[10px] text-slate-400">{{ t.exitTime | istTime }}</div> }

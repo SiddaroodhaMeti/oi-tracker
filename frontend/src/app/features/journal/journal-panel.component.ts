@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import type { JournalResponse, Levels, MomentumPoint, PaperTrade, Side, TradeDirection, TradeStatus } from '@oi-tracker/shared';
 import { DashboardStore } from '../../core/state/dashboard.store';
-import { minutesLeftInSession, price, signed, toneClass } from '../../shared/format';
+import { breakEvenWinRate, minutesLeftInSession, price, riskReward, signed, toneClass } from '../../shared/format';
 import { IstTimePipe } from '../../shared/pipes/format.pipes';
 import { PanelComponent } from '../../shared/ui/panel.component';
 
@@ -105,7 +105,11 @@ export class JournalPanelComponent {
       notes.push(`Target is ${reward.toFixed(0)} pts away, beyond the next-hour range (±${hour.move.toFixed(0)}): a move that size within an hour happens less than about 1 time in 3.`);
     }
     if (!errors.length && risk < 15) notes.push(`Stop is only ${risk.toFixed(0)} pts away: normal noise may hit it.`);
-    return { errors, notes, reward, risk, rr: risk > 0 ? reward / risk : null };
+    const breakEven = breakEvenWinRate(risk, reward);
+    if (!errors.length && reward < risk && breakEven !== null) {
+      notes.push(`Risk is bigger than reward: this only pays if setups like it win more than ${Math.round(breakEven * 100)}% of the time.`);
+    }
+    return { errors, notes, reward, risk, riskReward: riskReward(risk, reward), breakEven };
   });
 
   protected readonly canSubmit = computed(() => !!this.expiry() && !!this.check() && this.check()!.errors.length === 0 && !this.saving());
@@ -152,6 +156,12 @@ export class JournalPanelComponent {
     }
     this.confirmDelete.set(null);
     this.store.deleteTrade(t.id).subscribe();
+  }
+
+  /** Risk : reward of a logged trade, from its entry, target and stop. */
+  protected tradeRiskReward(t: PaperTrade): string {
+    const sign = t.direction === 'bullish' ? 1 : -1;
+    return riskReward(sign * (t.entrySpot - t.stop), sign * (t.target - t.entrySpot));
   }
 
   protected pct(v: number | null): string {

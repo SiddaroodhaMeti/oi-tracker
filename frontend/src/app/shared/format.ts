@@ -66,6 +66,18 @@ export function price(n: number | null | undefined): string {
   return n.toLocaleString('en-IN', { maximumFractionDigits: 0 });
 }
 
+/** Risk : reward as traders quote it, risk normalised to 1: risk 50, reward 100 → "1 : 2.0". */
+export function riskReward(risk: number, reward: number): string {
+  if (!(risk > 0) || !(reward > 0)) return '–';
+  return `1 : ${(reward / risk).toFixed(reward / risk < 1 ? 2 : 1)}`;
+}
+
+/** Win rate needed just to break even: risk ÷ (risk + reward). Risk 100, reward 50 → 0.667. */
+export function breakEvenWinRate(risk: number, reward: number): number | null {
+  if (!(risk > 0) || !(reward > 0)) return null;
+  return risk / (risk + reward);
+}
+
 /** -1 | 0 | +1 from a number, for colouring. */
 export function sign(n: number | null | undefined): -1 | 0 | 1 {
   if (!n) return 0;
