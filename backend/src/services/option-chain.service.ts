@@ -5,9 +5,18 @@ import type { NseClient } from './nse-client.service.ts';
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-function toQuote(leg: RawLeg, side: Side): Quote {
+/**
+ * NSE fills strikes that have no contract on one side with an empty placeholder leg:
+ * every number 0, identifier null and strikePrice 0. Those are not real quotes.
+ */
+function isPlaceholder(leg: RawLeg): boolean {
+  const l = leg as RawLeg & { identifier?: string | null };
+  return !l.identifier && num(leg.openInterest) === 0 && num(leg.lastPrice) === 0 && num(leg.totalTradedVolume) === 0;
+}
+
+function toQuote(leg: RawLeg, side: Side, strike: number): Quote {
   return {
-    strike: num(leg.strikePrice),
+    strike,
     side,
     oi: num(leg.openInterest),
     chgOi: num(leg.changeinOpenInterest),
@@ -35,10 +44,19 @@ export function normalizeOptionChain(
     throw new Error('Option chain response is missing records.data or records.timestamp');
   }
   const quotes: Quote[] = [];
+  const seen = new Set<string>();
   for (const row of raw.records.data) {
     if (row.expiryDates && row.expiryDates !== expiry) continue;
-    if (row.CE) quotes.push(toQuote(row.CE, 'CE'));
-    if (row.PE) quotes.push(toQuote(row.PE, 'PE'));
+    for (const side of ['CE', 'PE'] as const) {
+      const leg = row[side];
+      if (!leg || isPlaceholder(leg)) continue;
+      // The row's strike is authoritative; a leg's own strikePrice can be 0.
+      const strike = num(row.strikePrice) || num(leg.strikePrice);
+      const key = `${strike}:${side}`;
+      if (strike <= 0 || seen.has(key)) continue; // never store a strike/side twice
+      seen.add(key);
+      quotes.push(toQuote(leg, side, strike));
+    }
   }
   return {
     symbol,
