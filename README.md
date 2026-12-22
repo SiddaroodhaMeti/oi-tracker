@@ -66,6 +66,8 @@ npm run collect     # poll during market hours (Ctrl+C to stop)
 npm run report      # changes, momentum score and ATM straddle
 npm run evaluate    # check every collected day's signals against what happened next
 npm run save-day    # after 15:45: save the day's 1-minute candles for backtesting
+npm run saved-days  # list the saved sessions and any weekdays without data
+npm run schedule    # automatic daily save: status, or `-- install` / `-- remove`
 npm run api         # REST API on http://127.0.0.1:4000/api
 npm run web         # dashboard on http://localhost:4200 (run alongside `npm run api`)
 npm test            # backend (incl. MySQL integration on oi_tracker_test) + frontend tests
@@ -205,6 +207,8 @@ Done so far, in `services/candles.service.ts` and `services/indicators.service.t
 ### Saving each day's candles
 
 `npm run save-day` stores the finished session as 1-minute candles: NIFTY, plus every call strike within the day's range ± 250 points for the two nearest expiries. NSE serves only the current session, so **run it after 15:45 on each trading day, before the next session starts**; a missed day cannot be recovered. It is safe to run again: complete contracts are skipped and the rest retried.
+
+**Automatic (Windows):** `npm run schedule -- install` adds a scheduled task that runs it every day at 15:50 IST, with catch-up runs at 20:30 and 08:30 IST. The times are fixed in UTC, so the PC's time zone and daylight saving don't matter. It needs you to be signed in to Windows, the PC awake and MySQL running; a run missed while the PC was off or asleep starts once it is back. Each run is written to `logs/save-day.log`, and a problem shows a Windows notification. `npm run schedule` shows the last and next run, and `npm run schedule -- remove` removes the task.
 
 Limits of this data: prices are sampled about every 10 seconds (a very brief spike can be missed), there is no volume or bid/ask, and the feed is unofficial. Missing minutes are reported, never filled in.
 

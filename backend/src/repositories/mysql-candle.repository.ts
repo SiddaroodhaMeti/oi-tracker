@@ -1,5 +1,6 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { Candle, CandleRepository, OptionContract } from '../interfaces/index.ts';
+import { MARKET_CLOSE_MIN, MARKET_OPEN_MIN } from '../config/index.ts';
+import type { Candle, CandleRepository, OptionContract, SavedDay } from '../interfaces/index.ts';
 import { isoToSqlDateTime, nseDateToSql, sqlDateTimeToIso } from '../utils/time.ts';
 
 const REPLACE_PRICES = 'ON DUPLICATE KEY UPDATE open = VALUES(open), high = VALUES(high), low = VALUES(low), close = VALUES(close)';
@@ -39,6 +40,28 @@ export class MySqlCandleRepository implements CandleRepository {
       [symbol, isoToSqlDateTime(fromIso), isoToSqlDateTime(toIso)],
     );
     return rows.map(toCandle);
+  }
+
+  async savedDays(symbol: string): Promise<SavedDay[]> {
+    // candle_time is UTC; the whole session falls on the same UTC and IST date.
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT i.d, i.n, COALESCE(o.contracts, 0) AS contracts, COALESCE(o.complete, 0) AS complete
+       FROM (SELECT DATE(candle_time) AS d, COUNT(*) AS n FROM index_candles WHERE symbol = ? GROUP BY d) i
+       LEFT JOIN (
+         SELECT d, COUNT(*) AS contracts, SUM(n = ?) AS complete
+         FROM (SELECT DATE(candle_time) AS d, COUNT(*) AS n FROM option_candles
+               WHERE symbol = ? GROUP BY d, expiry, strike, side) c
+         GROUP BY d
+       ) o ON o.d = i.d
+       ORDER BY i.d`,
+      [symbol, MARKET_CLOSE_MIN - MARKET_OPEN_MIN, symbol],
+    );
+    return rows.map((r) => ({
+      date: r.d as string,
+      indexMinutes: Number(r.n),
+      contracts: Number(r.contracts),
+      completeContracts: Number(r.complete),
+    }));
   }
 
   async option(k: OptionContract, fromIso: string, toIso: string): Promise<Candle[]> {

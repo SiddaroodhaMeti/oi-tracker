@@ -14,9 +14,10 @@ import { NseClient } from '../services/nse-client.service.ts';
 import { fetchSnapshot, nearestExpiries } from '../services/option-chain.service.ts';
 import { loadSession } from '../services/session.service.ts';
 import { straddleSeries, straddleSummary } from '../services/straddle.service.ts';
+import { DomainError } from '../utils/errors.ts';
 import { createLogger, log } from '../utils/logger.ts';
 import { formatIstTime } from '../utils/time.ts';
-import { renderDaySave } from './day-save.renderer.ts';
+import { renderDaySave, renderSavedDays } from './day-save.renderer.ts';
 import { renderDay, renderTotals } from './evaluation.renderer.ts';
 import { renderLevels, renderMomentum, renderStraddle } from './signals.renderer.ts';
 import { renderComparison } from './table.renderer.ts';
@@ -29,6 +30,7 @@ Commands
   report    Show changes between the two latest saved snapshots, plus momentum and straddle
   evaluate  Check every collected day's signals against what happened next, plus totals
   save-day  After the close: save today's 1-minute NIFTY and call-option candles for backtesting
+  saved-days  List the sessions saved so far
 
 Options
   --symbol <SYM>          Underlying (default ${defaultConfig.symbol})
@@ -149,6 +151,10 @@ async function main(): Promise<void> {
         break;
       }
 
+      case 'saved-days':
+        console.log(renderSavedDays(await new MySqlCandleRepository(pool).savedDays(cfg.symbol)));
+        break;
+
       case 'report': {
         const expiry = values.expiry ?? (await repo.expiries(cfg.symbol))[0];
         if (!expiry) console.log(`No snapshots saved yet for ${cfg.symbol}. Run "npm run once" or "npm run collect" first.`);
@@ -193,5 +199,6 @@ async function main(): Promise<void> {
 
 main().catch((err: Error) => {
   console.error(`Error: ${err.message}`);
-  process.exitCode = 1;
+  // 2 = nothing wrong, just not possible right now (e.g. save-day while the session is running).
+  process.exitCode = err instanceof DomainError && err.kind === 'conflict' ? 2 : 1;
 });

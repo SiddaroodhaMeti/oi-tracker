@@ -28,6 +28,18 @@ describe('MySqlCandleRepository', { skip }, () => {
     assert.deepEqual(await repo.index('NIFTY', ...DAY), [candles[0], fixed]);
   });
 
+  test('savedDays counts NIFTY minutes and complete contracts per session', async () => {
+    const full = Array.from({ length: 375 }, (_, i) => ({ ...candles[0]!, time: new Date(Date.parse('2026-12-23T03:45:00Z') + i * 60_000).toISOString() }));
+    await repo.saveIndex('NIFTY', full);
+    const k = { symbol: 'NIFTY', expiry: '29-Dec-2026', strike: 25000, side: 'CE' } as const;
+    await repo.saveOption(k, full);
+    await repo.saveOption({ ...k, strike: 25050 }, full.slice(1));
+    assert.deepEqual(await repo.savedDays('NIFTY'), [
+      { date: '2026-12-22', indexMinutes: 2, contracts: 0, completeContracts: 0 },
+      { date: '2026-12-23', indexMinutes: 375, contracts: 2, completeContracts: 1 },
+    ]);
+  });
+
   test('option candles are kept apart by expiry, strike and side; the end of a range is excluded', async () => {
     const k = { symbol: 'NIFTY', expiry: '29-Dec-2026', strike: 25450, side: 'CE' } as const;
     await repo.saveOption(k, candles);

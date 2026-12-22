@@ -16,6 +16,7 @@ class MemoryCandles implements CandleRepository {
   async saveIndex(symbol: string, c: Candle[]) { this.data.set(symbol, c); }
   async saveOption(k: OptionContract, c: Candle[]) { this.data.set(this.key(k), c); }
   async index(symbol: string) { return this.data.get(symbol) ?? []; }
+  async savedDays() { return []; }
   async option(k: OptionContract) { return this.data.get(this.key(k)) ?? []; }
 }
 

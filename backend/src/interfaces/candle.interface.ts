@@ -8,6 +8,17 @@ export interface OptionContract {
   side: Side;
 }
 
+/** One saved session. */
+export interface SavedDay {
+  /** IST date, YYYY-MM-DD. */
+  date: string;
+  /** NIFTY minutes stored, out of 375. */
+  indexMinutes: number;
+  contracts: number;
+  /** Contracts with every minute stored. */
+  completeContracts: number;
+}
+
 /** Storage for 1-minute candles. Ranges are fromIso <= candle time < toIso, results oldest first. */
 export interface CandleRepository {
   /** Insert candles, replacing any already stored for the same minute. */
@@ -15,4 +26,6 @@ export interface CandleRepository {
   saveOption(contract: OptionContract, candles: Candle[]): Promise<void>;
   index(symbol: string, fromIso: string, toIso: string): Promise<Candle[]>;
   option(contract: OptionContract, fromIso: string, toIso: string): Promise<Candle[]>;
+  /** Every saved session, oldest first. */
+  savedDays(symbol: string): Promise<SavedDay[]>;
 }
