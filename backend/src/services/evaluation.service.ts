@@ -2,6 +2,7 @@ import { momentumSettings } from '../config/index.ts';
 import type {
   CorrelationSums,
   DayEvaluation,
+  DayRate,
   EvaluationTotals,
   MomentumCheck,
   MomentumLabel,
@@ -45,9 +46,33 @@ export function correlation(c: CorrelationSums): number | null {
   return vx > 0 && vy > 0 ? cov / Math.sqrt(vx * vy) : null;
 }
 
-/** Half-width of a 95% interval around a measured rate, from sample size alone (worst case p = 0.5). */
-export function margin95(n: number): number | null {
-  return n > 0 ? 1.96 * Math.sqrt(0.25 / n) : null;
+/** Two-sided 95% critical values of Student's t for 1–30 degrees of freedom. */
+const T95 = [
+  12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+  2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086,
+  2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042,
+];
+const t95 = (df: number) => T95[df - 1] ?? 1.96 + 2.5 / df;
+
+/**
+ * Half-width of a 95% interval around a rate pooled over days.
+ *
+ * Readings a few minutes apart look at almost the same next half hour, so they are near-copies of
+ * each other, not separate evidence. The margin therefore comes from how much the rate differs
+ * from day to day (a cluster-robust standard error, one cluster per day), with Student's t because
+ * days are few. It is never smaller than the margin independent readings would give, so a few days
+ * that happen to agree can't make it look precise. Null with fewer than two days of readings.
+ */
+export function marginByDay(days: DayRate[]): number | null {
+  const used = days.filter((d) => d.n > 0);
+  const g = used.length;
+  if (g < 2) return null;
+  const n = used.reduce((sum, d) => sum + d.n, 0);
+  const rate = used.reduce((sum, d) => sum + d.hits, 0) / n;
+  const squares = used.reduce((sum, d) => sum + (d.hits - rate * d.n) ** 2, 0);
+  const byDay = Math.sqrt((g / (g - 1)) * squares) / n;
+  const ifIndependent = Math.sqrt(0.25 / n);
+  return Math.min(1, t95(g - 1) * Math.max(byDay, ifIndependent));
 }
 
 /** For each trading day, the nearest expiry that still had time to run (the one the dashboard defaults to). */
@@ -190,7 +215,7 @@ export function evaluateDay(snapshots: Snapshot[], date: string, strikesAround: 
   };
 }
 
-/** Pool all days: counts are summed, correlations combined from their running sums. */
+/** Pool all days: counts are summed, correlations combined from their running sums, margins taken across days. */
 export function combineDays(days: DayEvaluation[]): EvaluationTotals {
   const totals: EvaluationTotals = {
     days: days.length,
@@ -202,6 +227,15 @@ export function combineDays(days: DayEvaluation[]): EvaluationTotals {
     momentum: MOMENTUM_HORIZONS.map((minutes) => ({ minutes, n: 0, agree: 0, strongN: 0, strongAgree: 0, corr: emptyCorr() })),
     labels: {},
     straddlePerHour: null,
+    margins: {
+      nextHourEndInside: marginByDay(days.map((d) => ({ hits: d.nextHour.endInside, n: d.nextHour.tested }))),
+      supportHeld: marginByDay(days.map((d) => ({ hits: d.support.tests - d.support.broke, n: d.support.tests }))),
+      resistanceHeld: marginByDay(days.map((d) => ({ hits: d.resistance.tests - d.resistance.broke, n: d.resistance.tests }))),
+      momentum: MOMENTUM_HORIZONS.map((_, i) => ({
+        all: marginByDay(days.map((d) => ({ hits: d.momentum[i]!.agree, n: d.momentum[i]!.n }))),
+        strong: marginByDay(days.map((d) => ({ hits: d.momentum[i]!.strongAgree, n: d.momentum[i]!.strongN }))),
+      })),
+    },
   };
   let decay = 0;
   let decayDays = 0;

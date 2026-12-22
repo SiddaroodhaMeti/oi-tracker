@@ -1,5 +1,5 @@
 import type { DayEvaluation, EvaluationTotals, MomentumCheck } from '../interfaces/index.ts';
-import { correlation, margin95 } from '../services/evaluation.service.ts';
+import { correlation } from '../services/evaluation.service.ts';
 import { formatIstTime } from '../utils/time.ts';
 import { compact } from './table.renderer.ts';
 
@@ -12,8 +12,8 @@ const dim = paint(2);
 const bold = paint(1);
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-/** Below this many cases a rate is too uncertain to act on. */
-const MIN_SAMPLE = 100;
+/** Below this many days the margins themselves are rough estimates. */
+const MIN_DAYS = 20;
 /** Share of the time spot should end inside a 1σ band. */
 const ONE_SIGMA = 0.68;
 
@@ -61,49 +61,51 @@ export function renderDay(d: DayEvaluation): string {
   return lines.join('\n');
 }
 
-/** What a measured rate says, given its sample size. */
-function verdictVsChance(hits: number, n: number): string {
-  const m = margin95(n);
-  if (!n || m === null) return dim('no data');
+/** What a measured rate says, given its margin. */
+function verdictVsChance(hits: number, n: number, margin: number | null): string {
+  if (!n) return dim('no data');
+  if (margin === null) return dim('needs at least two days');
   const rate = hits / n;
-  const note = n < MIN_SAMPLE ? dim(` · only ${n} cases; ~${MIN_SAMPLE} needed`) : '';
-  if (rate - m > 0.5) return green('better than a coin flip') + note;
-  if (rate + m < 0.5) return red('worse than a coin flip') + note;
-  return yellow('no clear edge (coin flip = 50%)') + note;
+  if (rate - margin > 0.5) return green('better than a coin flip');
+  if (rate + margin < 0.5) return red('worse than a coin flip');
+  return yellow('no clear edge (coin flip = 50%)');
 }
 
-function verdictVsSigma(inside: number, n: number): string {
-  const m = margin95(n);
-  if (!n || m === null) return dim('no data');
+function verdictVsSigma(inside: number, n: number, margin: number | null): string {
+  if (!n) return dim('no data');
+  if (margin === null) return dim('needs at least two days');
   const rate = inside / n;
-  const note = n < MIN_SAMPLE ? dim(` · only ${n} cases`) : '';
-  if (rate - m > ONE_SIGMA) return yellow('band wider than the moves that happened') + note;
-  if (rate + m < ONE_SIGMA) return yellow('band narrower than the moves that happened') + note;
-  return green('about as expected (68%)') + note;
+  if (rate - margin > ONE_SIGMA) return yellow('band wider than the moves that happened');
+  if (rate + margin < ONE_SIGMA) return yellow('band narrower than the moves that happened');
+  return green('consistent with the expected 68%');
 }
 
 export function renderTotals(t: EvaluationTotals): string {
-  const row = (check: string, result: string, n: number, verdict: string) =>
-    `  ${check.padEnd(32)}${result.padStart(6)}  ${String(n).padStart(6)}  ${(margin95(n) === null ? '–' : `±${Math.round(margin95(n)! * 100)}%`).padStart(6)}   ${verdict}`;
+  const row = (check: string, hits: number, n: number, margin: number | null, verdict: string) =>
+    `  ${check.padEnd(32)}${pct(hits, n).padStart(6)}  ${String(n).padStart(8)}  ${(margin === null ? '–' : `±${Math.round(margin * 100)}%`).padStart(6)}   ${verdict}`;
+  const { margins } = t;
+  const level = dim('higher = more reliable as a level');
   const lines = [
     bold(`ALL DAYS  ${t.days} day${t.days === 1 ? '' : 's'}, ${t.snapshots} snapshots`) + dim(`   NSE updates: ${gaps(t.updateGaps)}`),
-    dim(`  ${'Check'.padEnd(32)}${'Rate'.padStart(6)}  ${'Cases'.padStart(6)}  ${'±95%'.padStart(6)}   Reading`),
-    row('Next-hour range: ended inside', pct(t.nextHour.endInside, t.nextHour.tested), t.nextHour.tested, verdictVsSigma(t.nextHour.endInside, t.nextHour.tested)),
-    row('Immediate support held', pct(t.support.tests - t.support.broke, t.support.tests), t.support.tests, dim('higher = more reliable as a level')),
-    row('Immediate resistance held', pct(t.resistance.tests - t.resistance.broke, t.resistance.tests), t.resistance.tests, dim('higher = more reliable as a level')),
+    dim(`  ${'Check'.padEnd(32)}${'Rate'.padStart(6)}  ${'Readings'.padStart(8)}  ${'±95%'.padStart(6)}   Verdict`),
+    row('Next-hour range: ended inside', t.nextHour.endInside, t.nextHour.tested, margins.nextHourEndInside, verdictVsSigma(t.nextHour.endInside, t.nextHour.tested, margins.nextHourEndInside)),
+    row('Immediate support held', t.support.tests - t.support.broke, t.support.tests, margins.supportHeld, level),
+    row('Immediate resistance held', t.resistance.tests - t.resistance.broke, t.resistance.tests, margins.resistanceHeld, level),
   ];
-  for (const m of t.momentum) {
-    lines.push(row(`Momentum → next ${m.minutes} min (all)`, pct(m.agree, m.n), m.n, verdictVsChance(m.agree, m.n)));
-    lines.push(
-      row(`Momentum → next ${m.minutes} min (strong)`, pct(m.strongAgree, m.strongN), m.strongN, verdictVsChance(m.strongAgree, m.strongN)) +
-        dim(`   correlation ${corrText(m)}`),
-    );
-  }
+  t.momentum.forEach((m, i) => {
+    const { all, strong } = margins.momentum[i]!;
+    lines.push(row(`Momentum → next ${m.minutes} min (all)`, m.agree, m.n, all, verdictVsChance(m.agree, m.n, all)) + dim(`   correlation ${corrText(m)}`));
+    lines.push(row(`Momentum → next ${m.minutes} min (strong)`, m.strongAgree, m.strongN, strong, verdictVsChance(m.strongAgree, m.strongN, strong)));
+  });
   if (t.straddlePerHour !== null) {
     lines.push(`  Average straddle change: ${signed(t.straddlePerHour, 1)} points/hour at each day's opening strike`);
   }
+  if (t.days < MIN_DAYS) {
+    lines.push(yellow(`  Only ${t.days} day${t.days === 1 ? '' : 's'} so far: treat every verdict as provisional until there are about ${MIN_DAYS}.`));
+  }
   lines.push(
-    dim('  ±95% is how far the true rate could be from the measured one by chance alone; it shrinks as days are added.'),
+    dim('  ±95% is how far the true rate could be from the measured one by chance. It is worked out from how much the'),
+    dim('  days differ, because readings minutes apart overlap and are not separate evidence. More days shrink it.'),
   );
   return lines.join('\n');
 }

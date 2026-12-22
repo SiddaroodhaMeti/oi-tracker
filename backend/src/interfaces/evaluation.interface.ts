@@ -46,6 +46,21 @@ export interface DayEvaluation {
   oiAdded: { calls: Array<{ strike: number; added: number }>; puts: Array<{ strike: number; added: number }> };
 }
 
+/** One day's share of a pooled rate. */
+export interface DayRate {
+  hits: number;
+  n: number;
+}
+
+/** 95% half-widths of the pooled rates (0.05 = ±5 points); null when there are fewer than two days. */
+export interface RateMargins {
+  nextHourEndInside: number | null;
+  supportHeld: number | null;
+  resistanceHeld: number | null;
+  /** In the order of `momentum`. */
+  momentum: Array<{ all: number | null; strong: number | null }>;
+}
+
 export interface EvaluationTotals {
   days: number;
   snapshots: number;
@@ -56,6 +71,7 @@ export interface EvaluationTotals {
   momentum: MomentumCheck[];
   labels: Partial<Record<MomentumLabel, number>>;
   straddlePerHour: number | null;
+  margins: RateMargins;
 }
 
 /** One trading day's data for one expiry. */

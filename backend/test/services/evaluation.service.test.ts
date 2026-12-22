@@ -5,7 +5,7 @@ import {
   combineDays,
   correlation,
   evaluateDay,
-  margin95,
+  marginByDay,
   pickDailySessions,
 } from '../../src/services/evaluation.service.ts';
 import { quote, snapshot } from '../helpers.ts';
@@ -76,7 +76,7 @@ test('combineDays sums counts and pools correlations', () => {
   assert.equal(t.straddlePerHour, -20);
 });
 
-test('correlation and the 95% margin', () => {
+test('correlation', () => {
   const sums = (pairs: Array<[number, number]>) =>
     pairs.reduce(
       (c, [x, y]) => ({ n: c.n + 1, sumX: c.sumX + x, sumY: c.sumY + y, sumXY: c.sumXY + x * y, sumX2: c.sumX2 + x * x, sumY2: c.sumY2 + y * y }),
@@ -86,9 +86,45 @@ test('correlation and the 95% margin', () => {
   assert.equal(correlation(sums([[1, 3], [2, 2], [3, 1]])), -1);
   assert.equal(correlation(sums([[1, 5], [2, 5], [3, 5]])), null); // no variation in y
   assert.equal(correlation(sums([[1, 2]])), null);
-  assert.equal(Math.round(margin95(100)! * 100), 10); // ±10% at 100 cases
-  assert.equal(Math.round(margin95(400)! * 100), 5);
-  assert.equal(margin95(0), null);
+});
+
+const near = (actual: number | null, expected: number) =>
+  assert.ok(actual !== null && Math.abs(actual - expected) < 1e-3, `${actual} is not ${expected}`);
+
+test('marginByDay: worked out from how much the days differ', () => {
+  // Rate 0.5; the days are off by +30, −30, +10, −10 hits: √(4/3 × 2000) / 400 = 0.1291, × t(3) 3.182.
+  const days = [80, 20, 60, 40].map((hits) => ({ hits, n: 100 }));
+  near(marginByDay(days), 0.4108);
+  // Days without readings don't count as evidence.
+  near(marginByDay([...days, { hits: 0, n: 0 }]), 0.4108);
+});
+
+test('marginByDay: repeating the same readings more often does not make the rate more certain', () => {
+  const days = [80, 20, 60, 40].map((hits) => ({ hits, n: 100 }));
+  near(marginByDay(days.map((d) => ({ hits: d.hits * 10, n: d.n * 10 }))), marginByDay(days)!);
+});
+
+test('marginByDay: days that happen to agree never beat independent readings', () => {
+  // No day-to-day spread at all: √(0.25 / 300) × t(2) 4.303.
+  near(marginByDay([60, 60, 60].map((hits) => ({ hits, n: 100 }))), 0.1242);
+});
+
+test('marginByDay: needs two days, and never exceeds 100 points', () => {
+  assert.equal(marginByDay([]), null);
+  assert.equal(marginByDay([{ hits: 90, n: 100 }]), null);
+  assert.equal(marginByDay([{ hits: 100, n: 100 }, { hits: 0, n: 100 }]), 1);
+});
+
+test('combineDays gives each rate the margin of its own daily counts', () => {
+  const d = evaluateDay(session(), '2026-12-03', 4)!;
+  const worse = { ...d, support: { tests: 32, broke: 25 } };
+  const { margins } = combineDays([d, worse, d]);
+  const held = [27, 7, 27].map((hits) => ({ hits, n: 32 }));
+  near(margins.supportHeld, marginByDay(held)!);
+  assert.equal(margins.resistanceHeld, null); // never tested
+  near(margins.nextHourEndInside, marginByDay([22, 22, 22].map((hits) => ({ hits, n: 22 })))!);
+  assert.equal(margins.momentum.length, d.momentum.length);
+  assert.equal(combineDays([d]).margins.supportHeld, null);
 });
 
 test('pickDailySessions takes each day’s nearest unexpired expiry, or the one asked for', () => {

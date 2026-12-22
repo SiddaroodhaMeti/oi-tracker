@@ -191,7 +191,9 @@ Services and controllers depend on a `SnapshotRepository` interface, not on MySQ
 | Straddle | Points per hour lost or gained at the opening ATM strike, and ATM IV |
 | OI added | Strikes where writers added the most positions over the session |
 
-Each pooled rate shows its sample size and a ±95% margin, so a 60% on 15 cases isn't mistaken for a proven edge. Options: `--days 10` (last 10 days only), `--expiry 15-Dec-2026`, `--json`.
+Each pooled rate shows its number of readings and a ±95% margin. The margin comes from how much the rate differs **from day to day**, not from the number of readings: two readings 3 minutes apart look at almost the same next half hour, so they are near-copies, not separate evidence. (Technically: a cluster-robust standard error with one cluster per day and Student's t.) Only more days shrink it, and below about 20 days even the margins are rough.
+
+Options: `--days 10` (last 10 days only), `--expiry 15-Dec-2026`, `--json`.
 
 ## CE-buying backtester
 
