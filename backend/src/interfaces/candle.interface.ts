@@ -26,6 +26,8 @@ export interface CandleRepository {
   saveOption(contract: OptionContract, candles: Candle[]): Promise<void>;
   index(symbol: string, fromIso: string, toIso: string): Promise<Candle[]>;
   option(contract: OptionContract, fromIso: string, toIso: string): Promise<Candle[]>;
+  /** Expiries that have call candles in the range. */
+  callExpiries(symbol: string, fromIso: string, toIso: string): Promise<string[]>;
   /** Every saved session, oldest first. */
   savedDays(symbol: string): Promise<SavedDay[]>;
 }

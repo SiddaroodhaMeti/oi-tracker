@@ -16,6 +16,7 @@
     "save-day": "npm run save-day -w backend --",
     "saved-days": "npm run saved-days -w backend --",
     "schedule": "npm run schedule -w backend --",
+    "backtest": "npm run backtest -w backend --",
     "api": "npm run api -w backend --",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",

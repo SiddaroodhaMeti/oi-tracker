@@ -1,7 +1,7 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { MARKET_CLOSE_MIN, MARKET_OPEN_MIN } from '../config/index.ts';
 import type { Candle, CandleRepository, OptionContract, SavedDay } from '../interfaces/index.ts';
-import { isoToSqlDateTime, nseDateToSql, sqlDateTimeToIso } from '../utils/time.ts';
+import { isoToSqlDateTime, nseDateToSql, sqlDateTimeToIso, sqlDateToNse } from '../utils/time.ts';
 
 const REPLACE_PRICES = 'ON DUPLICATE KEY UPDATE open = VALUES(open), high = VALUES(high), low = VALUES(low), close = VALUES(close)';
 
@@ -40,6 +40,15 @@ export class MySqlCandleRepository implements CandleRepository {
       [symbol, isoToSqlDateTime(fromIso), isoToSqlDateTime(toIso)],
     );
     return rows.map(toCandle);
+  }
+
+  async callExpiries(symbol: string, fromIso: string, toIso: string): Promise<string[]> {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT DISTINCT expiry FROM option_candles
+       WHERE symbol = ? AND side = 'CE' AND candle_time >= ? AND candle_time < ? ORDER BY expiry`,
+      [symbol, isoToSqlDateTime(fromIso), isoToSqlDateTime(toIso)],
+    );
+    return rows.map((r) => sqlDateToNse(r.expiry as string));
   }
 
   async savedDays(symbol: string): Promise<SavedDay[]> {

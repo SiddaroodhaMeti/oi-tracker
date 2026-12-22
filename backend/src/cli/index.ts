@@ -1,3 +1,6 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { defaultConfig, type Config } from '../config/index.ts';
 import { openDatabase } from '../db/connection.ts';
@@ -5,6 +8,7 @@ import type { ComparisonBase, SnapshotRepository } from '../interfaces/index.ts'
 import { runCollector } from '../jobs/collector.job.ts';
 import { MySqlCandleRepository } from '../repositories/mysql-candle.repository.ts';
 import { MySqlSnapshotRepository } from '../repositories/mysql-snapshot.repository.ts';
+import { runBacktest, summarizeBacktest, type OptionMarket } from '../services/backtest.service.ts';
 import { latestChanges } from '../services/comparison.service.ts';
 import { saveDay } from '../services/day-saver.service.ts';
 import { combineDays, evaluateDay, pickDailySessions } from '../services/evaluation.service.ts';
@@ -16,11 +20,15 @@ import { loadSession } from '../services/session.service.ts';
 import { straddleSeries, straddleSummary } from '../services/straddle.service.ts';
 import { DomainError } from '../utils/errors.ts';
 import { createLogger, log } from '../utils/logger.ts';
-import { formatIstTime } from '../utils/time.ts';
+import { formatIst, formatIstTime, istDayRangeIso } from '../utils/time.ts';
+import { renderNotes, renderSummaries, renderTrades, tradesCsv } from './backtest.renderer.ts';
 import { renderDaySave, renderSavedDays } from './day-save.renderer.ts';
 import { renderDay, renderTotals } from './evaluation.renderer.ts';
 import { renderLevels, renderMomentum, renderStraddle } from './signals.renderer.ts';
 import { renderComparison } from './table.renderer.ts';
+
+/** oi-tracker/reports, git-ignored. */
+const REPORTS_DIR = fileURLToPath(new URL('../../../reports', import.meta.url));
 
 const USAGE = `Usage: npm run <command> -- [options]
 
@@ -31,6 +39,7 @@ Commands
   evaluate  Check every collected day's signals against what happened next, plus totals
   save-day  After the close: save today's 1-minute NIFTY and call-option candles for backtesting
   saved-days  List the sessions saved so far
+  backtest  Replay the call-buying strategy over the saved sessions and write the trades to CSV
 
 Options
   --symbol <SYM>          Underlying (default ${defaultConfig.symbol})
@@ -40,7 +49,11 @@ Options
   --from-open             report: compare with the session's first snapshot instead of the previous one
   --ignore-hours          collect: fetch even outside market hours (for testing)
   --days <n>              evaluate: only the last n trading days (default: all)
-  --json                  evaluate: print the results as JSON`;
+  --json                  evaluate: print the results as JSON
+  --capital <₹>           backtest: starting capital (default 100000)
+  --slippage <points>     backtest: premium points lost on each side (default 0.5)
+  --bearish-exit          backtest: also exit when DEMA 9 crosses below DEMA 20
+  --avoid-expiry-day      backtest: on expiry day buy next week's contract`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -53,6 +66,10 @@ const { positionals, values } = parseArgs({
     'ignore-hours': { type: 'boolean', default: false },
     days: { type: 'string' },
     json: { type: 'boolean', default: false },
+    capital: { type: 'string' },
+    slippage: { type: 'string' },
+    'bearish-exit': { type: 'boolean', default: false },
+    'avoid-expiry-day': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
@@ -148,6 +165,48 @@ async function main(): Promise<void> {
         const result = await saveDay({ client, candles: new MySqlCandleRepository(pool), symbol: cfg.symbol, log });
         console.log(renderDaySave(result));
         if (result.failed.length || result.indexMissing.length) process.exitCode = 1;
+        break;
+      }
+
+      case 'backtest': {
+        const candles = new MySqlCandleRepository(pool);
+        const index = await candles.index(cfg.symbol, '2000-01-01T00:00:00.000Z', '2100-01-01T00:00:00.000Z');
+        if (!index.length) {
+          console.log('No saved sessions to test yet. Run "npm run save-day" after 15:45 IST.');
+          break;
+        }
+        const market: OptionMarket = {
+          expiries: (date) => candles.callExpiries(cfg.symbol, istDayRangeIso(date)!.from, istDayRangeIso(date)!.to),
+          candles: (contract, date) => candles.option(contract, istDayRangeIso(date)!.from, istDayRangeIso(date)!.to),
+        };
+        const slippage = values.slippage === undefined ? 0.5 : Number(values.slippage);
+        if (!Number.isFinite(slippage) || slippage < 0) throw new Error('--slippage must be 0 or more');
+        const base = {
+          symbol: cfg.symbol,
+          capital: positiveNumber('capital', values.capital, 100_000),
+          slippage,
+          bearishExit: values['bearish-exit'],
+          avoidExpiryDay: values['avoid-expiry-day'],
+        };
+        const oneLot = await runBacktest(index, market, { ...base, lots: 1 });
+        const full = await runBacktest(index, market, { ...base, lots: 'max' });
+
+        console.log(`Sessions: ${oneLot.sessions.length} (${oneLot.sessions[0]} to ${oneLot.sessions.at(-1)}), bullish crossovers: ${oneLot.signals}\n`);
+        console.log(renderTrades(oneLot));
+        if (oneLot.skipped.length) {
+          console.log(`\n  Signals not traded:\n${oneLot.skipped.map((s) => `    ${formatIst(new Date(s.time)).slice(0, 16)}  ${s.reason}`).join('\n')}`);
+        }
+        console.log(`\n${renderSummaries([
+          { title: '1 lot', s: summarizeBacktest(oneLot.trades, base.capital) },
+          { title: 'All capital', s: summarizeBacktest(full.trades, base.capital) },
+        ])}\n`);
+        console.log(renderNotes(oneLot));
+
+        const dir = join(REPORTS_DIR, 'backtest');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, 'trades-1-lot.csv'), `\uFEFF${tradesCsv(oneLot.trades)}`);
+        writeFileSync(join(dir, 'trades-all-capital.csv'), `\uFEFF${tradesCsv(full.trades)}`);
+        console.log(`\n  Trade logs: ${dir}`);
         break;
       }
 

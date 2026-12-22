@@ -45,6 +45,7 @@ describe('MySqlCandleRepository', { skip }, () => {
     await repo.saveOption(k, candles);
     assert.deepEqual(await repo.option(k, ...DAY), candles);
     assert.deepEqual(await repo.option(k, DAY[0], candles[1]!.time), [candles[0]]);
+    assert.deepEqual(await repo.callExpiries('NIFTY', ...DAY), ['29-Dec-2026']);
     for (const other of [{ ...k, strike: 25500 }, { ...k, side: 'PE' as const }, { ...k, expiry: '05-Jan-2027' }]) {
       assert.deepEqual(await repo.option(other, ...DAY), []);
     }

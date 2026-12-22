@@ -67,6 +67,7 @@ npm run report      # changes, momentum score and ATM straddle
 npm run evaluate    # check every collected day's signals against what happened next
 npm run save-day    # after 15:45: save the day's 1-minute candles for backtesting
 npm run saved-days  # list the saved sessions and any weekdays without data
+npm run backtest    # replay the call-buying strategy over the saved sessions
 npm run schedule    # automatic daily save: status, or `-- install` / `-- remove`
 npm run api         # REST API on http://127.0.0.1:4000/api
 npm run web         # dashboard on http://localhost:4200 (run alongside `npm run api`)
@@ -192,7 +193,7 @@ Services and controllers depend on a `SnapshotRepository` interface, not on MySQ
 
 Each pooled rate shows its sample size and a ±95% margin, so a 60% on 15 cases isn't mistaken for a proven edge. Options: `--days 10` (last 10 days only), `--expiry 15-Dec-2026`, `--json`.
 
-## CE-buying backtester (in progress)
+## CE-buying backtester
 
 Goal: test buying ATM NIFTY calls when DEMA 9 crosses above DEMA 20 on the 5-minute NIFTY chart, and selling when a 1-minute NIFTY candle closes above the upper Bollinger Band (20, 2).
 
@@ -212,7 +213,25 @@ Done so far, in `services/candles.service.ts` and `services/indicators.service.t
 
 Limits of this data: prices are sampled about every 10 seconds (a very brief spike can be missed), there is no volume or bid/ask, and the feed is unofficial. Missing minutes are reported, never filled in.
 
-Not built yet: trade simulation, charges and reports.
+### Running the backtest
+
+`npm run backtest` replays the strategy over every saved session, once with 1 lot and once with all the capital, and writes each trade to `reports/backtest/*.csv`.
+
+| Rule | How it is simulated |
+|---|---|
+| Entry | Open of the first minute after the 5-minute crossover candle closes |
+| Contract | ATM call from that candle's close; nearest expiry, including on expiry day |
+| Exit | Open of the minute after a 1-minute NIFTY close above the upper band, else 15:29 |
+| Positions | One at a time; signals during a trade are listed as skipped |
+| Slippage | ₹0.50 per side (an assumption; the data has no bid/ask) |
+| Charges | ₹20 per order, STT 0.15% on the sale, exchange 0.03553%, SEBI, stamp duty, GST (Zerodha's published rates, December 2026) |
+| Lot size | 65 |
+
+Options: `--capital`, `--slippage`, `--bearish-exit` (also exit when DEMA 9 crosses back below DEMA 20; off by default), `--avoid-expiry-day`.
+
+There is **no stop-loss** in the baseline, so each trade also reports its worst premium drop while held. Signals without honest data (missing minutes, contract not saved, no price at entry) are skipped with a reason. The all-capital column assumes any quantity fills at the same price, so it overstates large orders. Drawdown is measured between closed trades.
+
+Not built yet: charts and strategy comparisons.
 
 ## Momentum score
 
