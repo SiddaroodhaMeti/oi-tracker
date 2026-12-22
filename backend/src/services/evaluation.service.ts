@@ -173,7 +173,8 @@ export function evaluateDay(snapshots: Snapshot[], date: string, strikesAround: 
   const st = straddleSeries(snapshots);
   const s0 = st[0];
   const s1 = st.at(-1);
-  const hours = (t(last) - t(first)) / (60 * MINUTE_MS);
+  // Timed from the first priced straddle, which is later than the first snapshot if that one was pre-open.
+  const hours = s0 && s1 ? (Date.parse(s1.time) - Date.parse(s0.time)) / (60 * MINUTE_MS) : 0;
   const straddle =
     s0 && s1 && s0.fixedStraddle !== null && s1.fixedStraddle !== null && hours > 0
       ? {

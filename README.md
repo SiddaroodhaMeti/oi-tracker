@@ -263,7 +263,7 @@ Computed from the latest snapshot alone, so they are available before the open:
 
 ## ATM straddle
 
-The ATM call + put premium at every snapshot. A falling straddle means time decay or falling IV (good for sellers, bad for buyers); a rising one means IV expanding or a strong move. Because the ATM strike changes as spot moves, the straddle at the **session's opening ATM strike** is tracked too, which shows decay and IV change without strike jumps.
+The ATM call + put premium at every snapshot. A falling straddle means time decay or falling IV (good for sellers, bad for buyers); a rising one means IV expanding or a strong move. Because the ATM strike changes as spot moves, the straddle at the **session's opening ATM strike** is tracked too, which shows decay and IV change without strike jumps. Snapshots taken before the first trades (premiums still 0) are left out.
 
 ## Buildup reference
 

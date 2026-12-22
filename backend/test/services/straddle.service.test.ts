@@ -35,6 +35,28 @@ test('tracks the ATM straddle and the opening-strike straddle', () => {
   assert.equal(summary?.fixedChangeFromOpen, -10);
 });
 
+test('starts at the first traded prices, not at a pre-open snapshot priced 0', () => {
+  const preOpen = snapshot('2026-12-02T03:44:00.000Z', 25700, legs(() => 0));
+  const s1 = snapshot('2026-12-02T03:47:00.000Z', 25600, legs(() => 100));
+  const s2 = snapshot('2026-12-02T03:50:00.000Z', 25600, legs(() => 95));
+  const series = straddleSeries([preOpen, s1, s2]);
+  assert.deepEqual(series.map((p) => [p.time, p.fixedStrike, p.straddle, p.fixedStraddle]), [
+    [s1.nseTime, 25600, 200, 200],
+    [s2.nseTime, 25600, 190, 190],
+  ]);
+  assert.equal(straddleSummary(series)?.changeFromOpen, -10);
+  assert.deepEqual(straddleSeries([preOpen]), []);
+});
+
+test('one unpriced leg gives no straddle, and a missing IV is not averaged in as 0', () => {
+  const s0 = snapshot('2026-12-02T03:47:00.000Z', 25600, legs(() => 100));
+  const noFixed = snapshot('2026-12-02T03:50:00.000Z', 25650, legs((k, side) => (k === 25600 && side === 'CE' ? 0 : 100)));
+  const noIv = snapshot('2026-12-02T03:53:00.000Z', 25600, [quote(25600, 'CE', { ltp: 20, iv: 0 }), quote(25600, 'PE', { ltp: 10, iv: 14 })]);
+  const series = straddleSeries([s0, noFixed, noIv]);
+  assert.deepEqual(series.map((p) => p.fixedStraddle), [200, null, 30]);
+  assert.equal(series[2]?.atmIv, 14);
+});
+
 test('a single snapshot has no previous change; no snapshots, no summary', () => {
   const s0 = snapshot('2026-12-02T03:48:00.000Z', 25600, legs(() => 100));
   assert.equal(straddleSummary(straddleSeries([s0]))?.changeFromPrevious, null);
