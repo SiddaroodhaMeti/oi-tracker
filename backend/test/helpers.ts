@@ -130,6 +130,8 @@ export async function mysqlTestPool(): Promise<Pool | string> {
     const pool = await openDatabase(cfg);
     await pool.query('DELETE FROM snapshots'); // quotes cascade
     await pool.query('DELETE FROM paper_trades');
+    await pool.query('DELETE FROM index_candles');
+    await pool.query('DELETE FROM option_candles');
     return pool;
   } catch (err) {
     return `MySQL test database unavailable: ${(err as Error).message}`;

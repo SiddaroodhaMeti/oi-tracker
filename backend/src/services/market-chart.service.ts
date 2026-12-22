@@ -1,40 +1,16 @@
-import { MARKET_CLOSE_MIN, MARKET_OPEN_MIN } from '../config/index.ts';
 import type { Candle, ChartResponse, RawIndexChart } from '../interfaces/index.ts';
 import { isMarketHours } from '../jobs/schedule.ts';
+import { ticksToCandles } from './candles.service.ts';
 import type { NseClient } from './nse-client.service.ts';
 
 const MINUTE_MS = 60_000;
-const IST_OFFSET_MS = 330 * MINUTE_MS;
 
 export const CHART_INTERVALS = [1, 3, 5, 15] as const;
 export type ChartInterval = (typeof CHART_INTERVALS)[number];
 
-/**
- * Turn NSE's per-second ticks into OHLC candles for the regular session (09:15–15:30 IST).
- * NSE writes IST wall-clock time as if it were UTC, so ticks are shifted back by 5:30.
- */
+/** The index feed marks pre-open ticks "PO"; only normal-market ticks ("NM") make candles. */
 export function toCandles(raw: RawIndexChart, intervalMinutes: number): Candle[] {
-  const candles: Candle[] = [];
-  let current: Candle | null = null;
-  let currentBucket = -1;
-  for (const [istMs, price, flag] of raw.grapthData) {
-    if (flag !== 'NM' || !Number.isFinite(price)) continue;
-    const minuteOfDay = Math.floor((istMs % (24 * 60 * MINUTE_MS)) / MINUTE_MS);
-    if (minuteOfDay < MARKET_OPEN_MIN || minuteOfDay >= MARKET_CLOSE_MIN) continue;
-    const bucket = Math.floor((minuteOfDay - MARKET_OPEN_MIN) / intervalMinutes);
-    if (bucket !== currentBucket || !current) {
-      const dayStartIst = istMs - (istMs % (24 * 60 * MINUTE_MS));
-      const bucketStartIst = dayStartIst + (MARKET_OPEN_MIN + bucket * intervalMinutes) * MINUTE_MS;
-      current = { time: new Date(bucketStartIst - IST_OFFSET_MS).toISOString(), open: price, high: price, low: price, close: price };
-      candles.push(current);
-      currentBucket = bucket;
-    } else {
-      current.high = Math.max(current.high, price);
-      current.low = Math.min(current.low, price);
-      current.close = price;
-    }
-  }
-  return candles;
+  return ticksToCandles(raw.grapthData.filter(([, , flag]) => flag === 'NM'), intervalMinutes);
 }
 
 export function buildChart(raw: RawIndexChart, index: string, intervalMinutes: number): ChartResponse {

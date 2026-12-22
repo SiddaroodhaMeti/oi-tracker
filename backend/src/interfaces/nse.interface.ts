@@ -59,3 +59,9 @@ export interface RawIndexChart {
   identifier: string | null;
   name: string | null;
 }
+
+/** GET /api/chart-databyindex?index=OPTIDXNIFTY29-12-2026CE25450.00 — times as in RawIndexChart.
+ *  An expired or unknown contract answers without prices. */
+export interface RawContractChart {
+  grapthData?: Array<[number, number]>;
+}

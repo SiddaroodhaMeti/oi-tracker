@@ -65,6 +65,7 @@ npm run once        # fetch one snapshot now and save it
 npm run collect     # poll during market hours (Ctrl+C to stop)
 npm run report      # changes, momentum score and ATM straddle
 npm run evaluate    # check every collected day's signals against what happened next
+npm run save-day    # after 15:45: save the day's 1-minute candles for backtesting
 npm run api         # REST API on http://127.0.0.1:4000/api
 npm run web         # dashboard on http://localhost:4200 (run alongside `npm run api`)
 npm test            # backend (incl. MySQL integration on oi_tracker_test) + frontend tests
@@ -167,6 +168,7 @@ MySQL 8, InnoDB. See [`backend/src/db/ddl/001_create_snapshots.sql`](backend/src
 - `snapshots`: one row per distinct NSE data time. `UNIQUE (symbol, expiry, nse_time)` makes re-fetching unchanged data a no-op.
 - `quotes`: one row per strike and side (`ENUM('CE','PE')`) with OI, change in OI, cumulative volume, LTP, IV, best bid/ask and total buy/sell quantity. Foreign key to `snapshots` with `ON DELETE CASCADE`.
 - `paper_trades`: the journal: entry, target, stop, time limit, optional option leg, the signals at entry (JSON), and the outcome (`002_create_paper_trades.sql`).
+- `index_candles`, `option_candles`: 1-minute candles saved by `npm run save-day` (`003_create_candles.sql`).
 - `schema_migrations`: which DDL scripts have run.
 
 Times are stored in UTC; prices are `DECIMAL`; OI and volume are in **contracts**, matching the NSE website.
@@ -187,6 +189,26 @@ Services and controllers depend on a `SnapshotRepository` interface, not on MySQ
 | OI added | Strikes where writers added the most positions over the session |
 
 Each pooled rate shows its sample size and a ±95% margin, so a 60% on 15 cases isn't mistaken for a proven edge. Options: `--days 10` (last 10 days only), `--expiry 15-Dec-2026`, `--json`.
+
+## CE-buying backtester (in progress)
+
+Goal: test buying ATM NIFTY calls when DEMA 9 crosses above DEMA 20 on the 5-minute NIFTY chart, and selling when a 1-minute NIFTY candle closes above the upper Bollinger Band (20, 2).
+
+Done so far, in `services/candles.service.ts` and `services/indicators.service.ts`:
+
+- **5-minute candles** are built from 1-minute candles, counted from 09:15 IST. Each carries `closedAt`, the first moment it may be acted on, and `complete: false` if minutes are missing.
+- **EMA** starts as the plain average of the first *n* closes; after that `EMA = close × k + previous EMA × (1 − k)` with `k = 2 ÷ (n + 1)`.
+- **DEMA** `= 2 × EMA − EMA(EMA)`. The first value needs `2n − 1` candles, so DEMA 20 needs 39 five-minute candles (3 h 15 min). Backtests must therefore load earlier sessions first.
+- **Bollinger Bands** are the 20-candle average ± 2 population standard deviations.
+- **Crossover**: the fast line is above the slow one now and was at or below it one candle earlier.
+
+### Saving each day's candles
+
+`npm run save-day` stores the finished session as 1-minute candles: NIFTY, plus every call strike within the day's range ± 250 points for the two nearest expiries. NSE serves only the current session, so **run it after 15:45 on each trading day, before the next session starts**; a missed day cannot be recovered. It is safe to run again: complete contracts are skipped and the rest retried.
+
+Limits of this data: prices are sampled about every 10 seconds (a very brief spike can be missed), there is no volume or bid/ask, and the feed is unofficial. Missing minutes are reported, never filled in.
+
+Not built yet: trade simulation, charges and reports.
 
 ## Momentum score
 

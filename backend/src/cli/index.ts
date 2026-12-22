@@ -3,8 +3,10 @@ import { defaultConfig, type Config } from '../config/index.ts';
 import { openDatabase } from '../db/connection.ts';
 import type { ComparisonBase, SnapshotRepository } from '../interfaces/index.ts';
 import { runCollector } from '../jobs/collector.job.ts';
+import { MySqlCandleRepository } from '../repositories/mysql-candle.repository.ts';
 import { MySqlSnapshotRepository } from '../repositories/mysql-snapshot.repository.ts';
 import { latestChanges } from '../services/comparison.service.ts';
+import { saveDay } from '../services/day-saver.service.ts';
 import { combineDays, evaluateDay, pickDailySessions } from '../services/evaluation.service.ts';
 import { computeLevels } from '../services/levels.service.ts';
 import { momentumSeries } from '../services/momentum.service.ts';
@@ -14,6 +16,7 @@ import { loadSession } from '../services/session.service.ts';
 import { straddleSeries, straddleSummary } from '../services/straddle.service.ts';
 import { createLogger, log } from '../utils/logger.ts';
 import { formatIstTime } from '../utils/time.ts';
+import { renderDaySave } from './day-save.renderer.ts';
 import { renderDay, renderTotals } from './evaluation.renderer.ts';
 import { renderLevels, renderMomentum, renderStraddle } from './signals.renderer.ts';
 import { renderComparison } from './table.renderer.ts';
@@ -25,6 +28,7 @@ Commands
   once      Fetch and save a single snapshot now, then show changes
   report    Show changes between the two latest saved snapshots, plus momentum and straddle
   evaluate  Check every collected day's signals against what happened next, plus totals
+  save-day  After the close: save today's 1-minute NIFTY and call-option candles for backtesting
 
 Options
   --symbol <SYM>          Underlying (default ${defaultConfig.symbol})
@@ -134,6 +138,14 @@ async function main(): Promise<void> {
           );
         }
         await showChanges(repo, expiries[0]!, 'previous');
+        break;
+      }
+
+      case 'save-day': {
+        const client = new NseClient({ baseUrl: cfg.baseUrl, log: createLogger('nse') });
+        const result = await saveDay({ client, candles: new MySqlCandleRepository(pool), symbol: cfg.symbol, log });
+        console.log(renderDaySave(result));
+        if (result.failed.length || result.indexMissing.length) process.exitCode = 1;
         break;
       }
 
