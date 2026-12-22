@@ -60,6 +60,13 @@ test('the mirror-image bearish interval scores -100', () => {
   assert.equal(Math.round(s.raw), -100);
 });
 
+test('momentumSeries ignores pre-open snapshots, where every price is still 0', () => {
+  const preOpen = chain('2026-12-02T03:44:00.000Z', 25600, () => ({ ltp: 0, volume: 0 }));
+  const later = { ...bullish, nseTime: T2 };
+  assert.deepEqual(momentumSeries([preOpen, before, bullish, later], opts), momentumSeries([before, bullish, later], opts));
+  assert.deepEqual(momentumSeries([preOpen, before], opts), []); // nothing to compare yet
+});
+
 test('momentumSeries smooths over the last 3 intervals', () => {
   // After the bullish move nothing changes: only session flow (since open) stays bullish.
   const flat1 = { ...bullish, nseTime: T2 };

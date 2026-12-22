@@ -19,8 +19,8 @@ export interface SnapshotRepository {
   save(snapshot: Snapshot): Promise<number | null>;
   /** The most recent `count` snapshots for a symbol/expiry, newest first, with quotes. */
   latest(symbol: string, expiry: string, count: number): Promise<Snapshot[]>;
-  /** The first snapshot whose NSE time is at or after `sinceIso`, with quotes. */
-  firstSince(symbol: string, expiry: string, sinceIso: string): Promise<Snapshot | null>;
+  /** The first snapshot at or after `sinceIso` in which any option has a price (so not a pre-open one), with quotes. */
+  firstTradedSince(symbol: string, expiry: string, sinceIso: string): Promise<Snapshot | null>;
   /** Full snapshots (with quotes) with fromIso <= NSE time < toIso, oldest first. */
   between(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<Snapshot[]>;
   /** Snapshot summaries (no quotes) with fromIso <= NSE time < toIso, oldest first. */

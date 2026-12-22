@@ -62,8 +62,8 @@ export class InMemorySnapshotRepository implements SnapshotRepository {
     return this.select(symbol, expiry).reverse().slice(0, count);
   }
 
-  async firstSince(symbol: string, expiry: string, sinceIso: string): Promise<Snapshot | null> {
-    return this.select(symbol, expiry).find((r) => r.nseTime >= sinceIso) ?? null;
+  async firstTradedSince(symbol: string, expiry: string, sinceIso: string): Promise<Snapshot | null> {
+    return this.select(symbol, expiry).find((r) => r.nseTime >= sinceIso && r.quotes.some((q) => q.ltp > 0)) ?? null;
   }
 
   async between(symbol: string, expiry: string, fromIso: string, toIso: string): Promise<Snapshot[]> {

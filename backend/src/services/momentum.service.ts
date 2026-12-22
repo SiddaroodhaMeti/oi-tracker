@@ -8,7 +8,7 @@ import type {
   Side,
   Snapshot,
 } from '../interfaces/index.ts';
-import { atmStrike, compareSnapshots } from './comparison.service.ts';
+import { atmStrike, compareSnapshots, hasTraded } from './comparison.service.ts';
 import { maxOiStrike } from './levels.service.ts';
 
 export interface MomentumOptions {
@@ -145,10 +145,12 @@ export function labelFor(score: number, mixed: boolean): MomentumLabel {
 
 /**
  * Momentum for every snapshot of a session after the first (oldest first in, oldest first out).
+ * Pre-open snapshots are left out: they have no premiums to compare with.
  * Each point's `score` averages the last `smoothing` raw scores so one noisy interval
  * doesn't flip the label.
  */
-export function momentumSeries(snapshots: Snapshot[], opts: MomentumOptions): MomentumPoint[] {
+export function momentumSeries(session: Snapshot[], opts: MomentumOptions): MomentumPoint[] {
+  const snapshots = session.filter(hasTraded);
   const w = opts.weights ?? momentumSettings.weights;
   const k = Math.max(1, opts.smoothing ?? momentumSettings.smoothing);
   const open = snapshots[0];

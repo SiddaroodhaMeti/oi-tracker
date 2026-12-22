@@ -13,6 +13,7 @@ import type {
 import { isMarketHours } from '../jobs/schedule.ts';
 import { DomainError } from '../utils/errors.ts';
 import { istParts } from '../utils/time.ts';
+import { hasTraded } from './comparison.service.ts';
 import { computeLevels } from './levels.service.ts';
 import { momentumSeries } from './momentum.service.ts';
 import { loadSession } from './session.service.ts';
@@ -157,6 +158,9 @@ export class JournalService {
     if (!latest) throw new DomainError('not-found', `No snapshots for ${symbol} ${input.expiry} yet`);
     if (now.getTime() - Date.parse(latest.nseTime) > 15 * MINUTE_MS) {
       throw new DomainError('conflict', 'The latest snapshot is over 15 minutes old. Is "npm run collect" running?');
+    }
+    if (!hasTraded(latest)) {
+      throw new DomainError('conflict', 'The latest snapshot is from before the open. Try again in a few minutes, when the first one with live prices arrives.');
     }
 
     const entry = latest.underlying;

@@ -125,6 +125,16 @@ test('JournalService logs a trade with entry and context from the latest snapsho
   assert.equal(list.summary.hitRate, 1);
 });
 
+test('JournalService refuses a trade until the first snapshot with live prices', async () => {
+  const snapshots = new InMemorySnapshotRepository();
+  const journal = new JournalService(snapshots, new InMemoryJournalRepository(), defaultConfig);
+  const input = { expiry: '08-Dec-2026', direction: 'bullish', target: 25680, stop: 25560, horizonMinutes: 60 };
+  await snapshots.save(snapshot(at('09:14'), 25600, [quote(25600, 'CE', { ltp: 0 })]));
+  await assert.rejects(journal.create(input, new Date(at('09:16'))), (e: unknown) => e instanceof DomainError && /before the open/.test(e.message));
+  await snapshots.save(snapshot(at('09:17'), 25610, [quote(25600, 'CE')]));
+  assert.equal((await journal.create(input, new Date(at('09:18')))).entrySpot, 25610);
+});
+
 test('JournalService refuses trades outside market hours, on stale data, or with levels on the wrong side', async () => {
   const snapshots = new InMemorySnapshotRepository();
   await snapshots.save(snapshot(at('09:57'), 25600, [quote(25600, 'CE')]));

@@ -10,6 +10,7 @@ import type {
   Snapshot,
 } from '../interfaces/index.ts';
 import { nseDateKey } from '../utils/time.ts';
+import { hasTraded } from './comparison.service.ts';
 import { computeLevels } from './levels.service.ts';
 import { momentumSeries } from './momentum.service.ts';
 import { straddleSeries } from './straddle.service.ts';
@@ -94,9 +95,11 @@ export function pickDailySessions(index: SessionIndexEntry[], expiry?: string): 
  * how often NSE data changed, whether the next-hour range held, whether immediate
  * support/resistance held, whether the momentum score's direction matched the next
  * 15/30 minutes, how fast the straddle decayed, and where OI was added.
- * `snapshots` must be one day of one expiry, oldest first.
+ * `session` must be one day of one expiry, oldest first. Pre-open snapshots are left out,
+ * so every day is judged on trading hours only.
  */
-export function evaluateDay(snapshots: Snapshot[], date: string, strikesAround: number): DayEvaluation | null {
+export function evaluateDay(session: Snapshot[], date: string, strikesAround: number): DayEvaluation | null {
+  const snapshots = session.filter(hasTraded);
   const first = snapshots[0];
   const last = snapshots.at(-1);
   if (!first || !last || snapshots.length < 2) return null;
@@ -173,7 +176,7 @@ export function evaluateDay(snapshots: Snapshot[], date: string, strikesAround: 
   const st = straddleSeries(snapshots);
   const s0 = st[0];
   const s1 = st.at(-1);
-  // Timed from the first priced straddle, which is later than the first snapshot if that one was pre-open.
+  // Timed from the first priced straddle, which can be later than the first snapshot.
   const hours = s0 && s1 ? (Date.parse(s1.time) - Date.parse(s0.time)) / (60 * MINUTE_MS) : 0;
   const straddle =
     s0 && s1 && s0.fixedStraddle !== null && s1.fixedStraddle !== null && hours > 0

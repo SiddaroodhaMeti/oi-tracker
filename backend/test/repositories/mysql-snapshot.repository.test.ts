@@ -52,14 +52,19 @@ describe('MySqlSnapshotRepository', { skip }, () => {
     assert.equal(await repo.count(), 1);
   });
 
-  test('latest, firstSince, listBetween and expiries select correctly', async () => {
+  test('latest, firstTradedSince, listBetween and expiries select correctly', async () => {
     await repo.save(snapshot('2026-12-01T09:50:00.000Z', 25500, [quote(25500, 'CE')])); // previous day
     await repo.save(snapshot('2026-12-02T03:48:00.000Z', 25600, [quote(25600, 'CE')])); // 09:18 IST
     await repo.save({ ...snapshot('2026-12-02T04:00:00.000Z', 25700, [quote(25700, 'CE')]), expiry: '15-Dec-2026' });
 
     const two = await repo.latest('NIFTY', '08-Dec-2026', 2);
     assert.deepEqual(two.map((s) => s.underlying), [25670.45, 25600]);
-    assert.equal((await repo.firstSince('NIFTY', '08-Dec-2026', '2026-12-02T03:30:00.000Z'))?.underlying, 25600);
+    assert.equal((await repo.firstTradedSince('NIFTY', '08-Dec-2026', '2026-12-02T03:30:00.000Z'))?.underlying, 25600);
+    // A pre-open snapshot (every price 0) is not the session's first traded one.
+    await repo.save(snapshot('2026-12-03T03:44:00.000Z', 25610, [quote(25600, 'CE', { ltp: 0 }), quote(25600, 'PE', { ltp: 0 })]));
+    assert.equal(await repo.firstTradedSince('NIFTY', '08-Dec-2026', '2026-12-03T03:30:00.000Z'), null);
+    await repo.save(snapshot('2026-12-03T03:47:00.000Z', 25620, [quote(25600, 'CE', { ltp: 0 }), quote(25600, 'PE')]));
+    assert.equal((await repo.firstTradedSince('NIFTY', '08-Dec-2026', '2026-12-03T03:30:00.000Z'))?.underlying, 25620);
 
     const full = await repo.between('NIFTY', '08-Dec-2026', '2026-12-01T18:30:00.000Z', '2026-12-02T18:30:00.000Z');
     assert.deepEqual(full.map((s) => [s.underlying, s.quotes.length]), [[25600, 1], [25670.45, 2]]);

@@ -71,6 +71,29 @@ test('latestChanges handles no data, one snapshot, and the open baseline', async
   assert.equal(open.comparison.minutes, 6);
 });
 
+test('an option that has not traded yet shows its OI change but no premium change or buildup', () => {
+  const prev = snapshot('2026-12-02T03:47:00.000Z', 25600, legs((s, side) => (s === 25600 && side === 'CE' ? { ltp: 0, volume: 0 } : {})));
+  const curr = snapshot('2026-12-02T03:50:00.000Z', 25600, legs(() => ({ oi: 1500, ltp: 110 })));
+  const atm = compareSnapshots(prev, curr, 0).strikes[0]!;
+  assert.deepEqual([atm.CE?.dOi, atm.CE?.dLtp, atm.CE?.buildup, atm.CE?.bias], [500, 0, 'none', 0]);
+  assert.deepEqual([atm.PE?.dOi, atm.PE?.dLtp, atm.PE?.buildup], [500, 10, 'long-buildup']);
+  // The other way round (yesterday's close against a pre-open snapshot) is not a fall to 0 either.
+  assert.equal(compareSnapshots(curr, prev, 0).strikes[0]?.CE?.dLtp, 0);
+});
+
+test('"since open" starts at the first traded snapshot, not a pre-open one', async () => {
+  const repo = new InMemorySnapshotRepository();
+  await repo.save(snapshot('2026-12-02T03:44:00.000Z', 25600, legs(() => ({ ltp: 0, volume: 0 })))); // 09:14 IST
+  assert.equal((await latestChanges(repo, 'NIFTY', '08-Dec-2026', 'open', 0)).ok, false);
+  await repo.save(snapshot('2026-12-02T03:47:00.000Z', 25600, legs(() => ({ oi: 1100 }))));
+  await repo.save(snapshot('2026-12-02T03:50:00.000Z', 25600, legs(() => ({ oi: 1300, ltp: 95 }))));
+  const open = await latestChanges(repo, 'NIFTY', '08-Dec-2026', 'open', 0);
+  assert.ok(open.ok);
+  assert.equal(open.comparison.minutes, 3);
+  assert.equal(open.comparison.strikes[0]?.CE?.dOi, 200);
+  assert.equal(open.comparison.strikes[0]?.CE?.buildup, 'short-buildup');
+});
+
 test('rejects snapshots from different expiries', () => {
   const a = snapshot('2026-12-02T04:00:00.000Z', 25600, [quote(25600, 'CE')]);
   assert.throws(() => compareSnapshots(a, { ...a, expiry: '15-Dec-2026' }, 5));

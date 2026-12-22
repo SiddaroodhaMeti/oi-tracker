@@ -78,7 +78,7 @@ npm test            # backend (incl. MySQL integration on oi_tracker_test) + fro
 
 ```powershell
 npm run collect -- --interval 5 --strikes 8
-npm run report -- --from-open          # compare with the session's first snapshot
+npm run report -- --from-open          # compare with the session's first traded snapshot
 npm run report -- --expiry 15-Dec-2026
 ```
 
@@ -88,7 +88,7 @@ npm run report -- --expiry 15-Dec-2026
 | `--interval` | Minutes between snapshots | `3` |
 | `--strikes` | Strikes either side of ATM in reports | `10` |
 | `--expiry` | Expiry (`DD-Mon-YYYY`) | nearest |
-| `--from-open` | `report`: compare with the session's first snapshot | off |
+| `--from-open` | `report`: compare with the session's first traded snapshot | off |
 | `--ignore-hours` | `collect`: fetch outside market hours (testing) | off |
 
 Settings live in `backend/.env`: `MYSQL_*` connection details, plus optional `OI_SYMBOL`, `OI_INTERVAL_MINUTES`, `OI_EXPIRIES`, `OI_API_PORT`, `NSE_BASE_URL`.
@@ -243,7 +243,7 @@ Each interval gets a score from **−100 (strongly bearish) to +100 (strongly bu
 |---|---|---|
 | Buildup | 35% | Buildup at each strike near ATM (table below), weighted by \|ΔOI\| and closeness to ATM |
 | OI flow | 25% | Put ΔOI vs call ΔOI within 5 strikes of ATM this interval; more put writing = bullish |
-| Session flow | 15% | The same since the session's first snapshot |
+| Session flow | 15% | The same since the session's first traded snapshot |
 | Levels | 15% | Support (max put OI) and resistance (max call OI) moving up or down |
 | Spot | 10% | The underlying's own move (a 0.05% move in one interval counts as full) |
 
@@ -263,7 +263,15 @@ Computed from the latest snapshot alone, so they are available before the open:
 
 ## ATM straddle
 
-The ATM call + put premium at every snapshot. A falling straddle means time decay or falling IV (good for sellers, bad for buyers); a rising one means IV expanding or a strong move. Because the ATM strike changes as spot moves, the straddle at the **session's opening ATM strike** is tracked too, which shows decay and IV change without strike jumps. Snapshots taken before the first trades (premiums still 0) are left out.
+The ATM call + put premium at every snapshot. A falling straddle means time decay or falling IV (good for sellers, bad for buyers); a rising one means IV expanding or a strong move. Because the ATM strike changes as spot moves, the straddle at the **session's opening ATM strike** is tracked too, which shows decay and IV change without strike jumps.
+
+## Before the first trades
+
+The collector's first snapshot can come from just before 09:15, when open interest is known but no option has a price. A price of 0 means "not traded yet", never a real price:
+
+- Momentum, the ATM straddle, "since open" changes and `npm run evaluate` start at the first snapshot with prices.
+- An option without a price at either end of a comparison shows its OI change, but no premium change and no buildup label.
+- Paper trades can be logged once the first snapshot with prices has arrived.
 
 ## Buildup reference
 

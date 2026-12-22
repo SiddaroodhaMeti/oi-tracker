@@ -13,6 +13,9 @@ import { classifyBuildup, marketBias } from './buildup.service.ts';
 
 const key = (strike: number, side: Side) => `${strike}:${side}`;
 
+/** False for a pre-open snapshot (before 09:15), where no option has a price yet. */
+export const hasTraded = (s: Snapshot): boolean => s.quotes.some((q) => q.ltp > 0);
+
 /** Strike nearest the underlying price. */
 export function atmStrike(strikes: number[], underlying: number): number {
   let best = strikes[0];
@@ -48,7 +51,8 @@ export function compareSnapshots(prev: Snapshot, curr: Snapshot, strikesAround: 
     const dOi = p ? q.oi - p.oi : 0;
     // Volume is cumulative for the day; a drop means a new session started.
     const dVolume = p && q.volume >= p.volume ? q.volume - p.volume : 0;
-    const dLtp = p ? q.ltp - p.ltp : 0;
+    // A price of 0 means "not traded yet", so there is no change to measure (and no buildup to name).
+    const dLtp = p && p.ltp > 0 && q.ltp > 0 ? q.ltp - p.ltp : 0;
     const buildup = classifyBuildup(dLtp, dOi);
     byStrike.get(q.strike)![q.side] = {
       oi: q.oi,
@@ -83,7 +87,7 @@ export type LatestChangesResult =
   | { ok: true; comparison: Comparison }
   | { ok: false; reason: 'no-data' | 'single-snapshot'; latest?: Snapshot };
 
-/** Compare the latest saved snapshot with the previous one, or with the session's first. */
+/** Compare the latest saved snapshot with the previous one, or with the session's first traded one. */
 export async function latestChanges(
   repo: SnapshotRepository,
   symbol: string,
@@ -93,7 +97,7 @@ export async function latestChanges(
 ): Promise<LatestChangesResult> {
   const [latest, previous] = await repo.latest(symbol, expiry, 2);
   if (!latest) return { ok: false, reason: 'no-data' };
-  const from = base === 'open' ? await repo.firstSince(symbol, expiry, sessionStartIso(latest.nseTime)) : previous;
+  const from = base === 'open' ? await repo.firstTradedSince(symbol, expiry, sessionStartIso(latest.nseTime)) : previous;
   if (!from || from.id === latest.id) return { ok: false, reason: 'single-snapshot', latest };
   return { ok: true, comparison: compareSnapshots(from, latest, strikesAround) };
 }

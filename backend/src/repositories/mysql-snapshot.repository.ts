@@ -114,10 +114,12 @@ export class MySqlSnapshotRepository implements SnapshotRepository {
     return this.withQuotes(rows);
   }
 
-  async firstSince(symbol: string, expiry: string, sinceIso: string): Promise<Snapshot | null> {
+  async firstTradedSince(symbol: string, expiry: string, sinceIso: string): Promise<Snapshot | null> {
     const [rows] = await this.pool.query<SnapshotRow[]>(
       `SELECT ${SNAPSHOT_COLUMNS} FROM snapshots
-       WHERE symbol = ? AND expiry = ? AND nse_time >= ? ORDER BY nse_time ASC LIMIT 1`,
+       WHERE symbol = ? AND expiry = ? AND nse_time >= ?
+         AND EXISTS (SELECT 1 FROM quotes q WHERE q.snapshot_id = snapshots.id AND q.ltp > 0)
+       ORDER BY nse_time ASC LIMIT 1`,
       [symbol, nseDateToSql(expiry), isoToSqlDateTime(sinceIso)],
     );
     return (await this.withQuotes(rows))[0] ?? null;

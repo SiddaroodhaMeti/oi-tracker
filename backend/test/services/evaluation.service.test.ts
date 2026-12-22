@@ -59,12 +59,11 @@ test('evaluateDay: update gaps, range, levels, straddle decay and OI added', () 
   for (const m of d.momentum) assert.ok(m.agree <= m.n && m.strongAgree <= m.strongN);
 });
 
-test('evaluateDay times the straddle from the first traded prices', () => {
+test('evaluateDay ignores a pre-open snapshot', () => {
   const s = session();
   const start = Date.parse(s[0]!.nseTime);
   const preOpen = snapshot(new Date(start - 3600_000).toISOString(), 25520, s[0]!.quotes.map((q) => ({ ...q, ltp: 0 })));
-  const d = evaluateDay([preOpen, ...s], '2026-12-03', 4)!;
-  assert.deepEqual(d.straddle, { strike: 25500, first: 300, last: 260, perHour: -20, ivFirst: 15, ivLast: 15 });
+  assert.deepEqual(evaluateDay([preOpen, ...s], '2026-12-03', 4), evaluateDay(s, '2026-12-03', 4));
 });
 
 test('evaluateDay needs at least two snapshots', () => {
